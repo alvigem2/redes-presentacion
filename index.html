@@ -1,0 +1,2460 @@
+
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Monitoreo de Red con SMTP y Syslog</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=Syne:wght@400;600;700;800&family=JetBrains+Mono:wght@300;400;500&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #070b14;
+    --surface: #0d1424;
+    --surface2: #111d35;
+    --border: #1e3058;
+    --accent: #00d4ff;
+    --accent2: #7c3aed;
+    --accent3: #10b981;
+    --accent4: #f59e0b;
+    --accent5: #ef4444;
+    --text: #e2e8f0;
+    --text-dim: #6b89b4;
+    --text-muted: #3d5a80;
+    --glow: rgba(0,212,255,0.15);
+    --glow2: rgba(124,58,237,0.12);
+    --sidebar-w: 260px;
+    --font-display: 'Syne', sans-serif;
+    --font-mono: 'JetBrains Mono', monospace;
+    --font-ui: 'Space Mono', monospace;
+  }
+
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    font-family: var(--font-display);
+    background: var(--bg);
+    color: var(--text);
+    height: 100vh;
+    overflow: hidden;
+    display: flex;
+  }
+
+  /* ── SIDEBAR ───────────────────────────────────────── */
+  #sidebar {
+    width: var(--sidebar-w);
+    min-width: var(--sidebar-w);
+    height: 100vh;
+    background: var(--surface);
+    border-right: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    position: relative;
+    z-index: 10;
+  }
+
+  #sidebar::before {
+    content: '';
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    height: 3px;
+    background: linear-gradient(90deg, var(--accent), var(--accent2));
+  }
+
+  .sidebar-header {
+    padding: 18px 16px 14px;
+    border-bottom: 1px solid var(--border);
+    flex-shrink: 0;
+  }
+
+  .sidebar-logo {
+    font-family: var(--font-ui);
+    font-size: 10px;
+    color: var(--accent);
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    margin-bottom: 6px;
+  }
+
+  .sidebar-title {
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--text-dim);
+    line-height: 1.4;
+  }
+
+  .sidebar-nav {
+    flex: 1;
+    overflow-y: auto;
+    padding: 8px 0;
+    scrollbar-width: thin;
+    scrollbar-color: var(--border) transparent;
+  }
+
+  .sidebar-nav::-webkit-scrollbar { width: 4px; }
+  .sidebar-nav::-webkit-scrollbar-track { background: transparent; }
+  .sidebar-nav::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+
+  .nav-section {
+    padding: 8px 14px 4px;
+    font-family: var(--font-mono);
+    font-size: 9px;
+    color: var(--text-muted);
+    letter-spacing: 2px;
+    text-transform: uppercase;
+  }
+
+  .nav-item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 7px 14px;
+    cursor: pointer;
+    transition: all 0.2s;
+    border-left: 2px solid transparent;
+    position: relative;
+  }
+
+  .nav-item:hover { background: rgba(0,212,255,0.05); }
+
+  .nav-item.active {
+    background: rgba(0,212,255,0.08);
+    border-left-color: var(--accent);
+  }
+
+  .nav-num {
+    font-family: var(--font-mono);
+    font-size: 9px;
+    color: var(--text-muted);
+    min-width: 18px;
+  }
+
+  .nav-item.active .nav-num { color: var(--accent); }
+
+  .nav-text {
+    font-size: 11px;
+    color: var(--text-dim);
+    line-height: 1.3;
+  }
+
+  .nav-item.active .nav-text { color: var(--text); }
+
+  .sidebar-footer {
+    padding: 12px 14px;
+    border-top: 1px solid var(--border);
+    flex-shrink: 0;
+  }
+
+  .progress-bar {
+    height: 3px;
+    background: var(--border);
+    border-radius: 2px;
+    overflow: hidden;
+    margin-bottom: 6px;
+  }
+
+  .progress-fill {
+    height: 100%;
+    background: linear-gradient(90deg, var(--accent), var(--accent2));
+    border-radius: 2px;
+    transition: width 0.4s ease;
+    width: 4%;
+  }
+
+  .slide-counter {
+    font-family: var(--font-mono);
+    font-size: 10px;
+    color: var(--text-muted);
+  }
+
+  /* ── MAIN ──────────────────────────────────────────── */
+  #main {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    position: relative;
+  }
+
+  /* ── TOP BAR ───────────────────────────────────────── */
+  #topbar {
+    height: 48px;
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 24px;
+    flex-shrink: 0;
+  }
+
+  .topbar-info {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: var(--text-muted);
+    display: flex;
+    align-items: center;
+    gap: 16px;
+  }
+
+  .topbar-tag {
+    background: rgba(0,212,255,0.1);
+    border: 1px solid rgba(0,212,255,0.2);
+    color: var(--accent);
+    padding: 2px 8px;
+    border-radius: 3px;
+    font-size: 10px;
+    letter-spacing: 1px;
+  }
+
+  .topbar-nav {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .btn {
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    color: var(--text-dim);
+    padding: 6px 14px;
+    border-radius: 6px;
+    font-family: var(--font-mono);
+    font-size: 11px;
+    cursor: pointer;
+    transition: all 0.2s;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .btn:hover {
+    border-color: var(--accent);
+    color: var(--accent);
+    background: rgba(0,212,255,0.05);
+  }
+
+  .btn:active { transform: scale(0.97); }
+
+  /* ── SLIDER CONTAINER ─────────────────────────────── */
+  #slider-wrapper {
+    flex: 1;
+    overflow: hidden;
+    position: relative;
+  }
+
+  #slider {
+    display: flex;
+    height: 100%;
+    transition: transform 0.5s cubic-bezier(0.77, 0, 0.18, 1);
+    will-change: transform;
+  }
+
+  /* ── SLIDES ────────────────────────────────────────── */
+  .slide {
+    min-width: 100%;
+    height: 100%;
+    overflow-y: auto;
+    overflow-x: hidden;
+    scrollbar-width: thin;
+    scrollbar-color: var(--border) transparent;
+    position: relative;
+  }
+
+  .slide::-webkit-scrollbar { width: 6px; }
+  .slide::-webkit-scrollbar-track { background: transparent; }
+  .slide::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+
+  .slide-inner {
+    min-height: 100%;
+    padding: 40px 56px 40px 48px;
+    display: flex;
+    flex-direction: column;
+  }
+
+  /* ── COVER SLIDE ───────────────────────────────────── */
+  .slide-cover {
+    background: var(--bg);
+    position: relative;
+    overflow: hidden;
+  }
+
+  .slide-cover::before {
+    content: '';
+    position: absolute;
+    top: -200px; right: -100px;
+    width: 600px; height: 600px;
+    border-radius: 50%;
+    background: radial-gradient(circle, rgba(0,212,255,0.06) 0%, transparent 70%);
+    pointer-events: none;
+  }
+
+  .slide-cover::after {
+    content: '';
+    position: absolute;
+    bottom: -150px; left: -100px;
+    width: 500px; height: 500px;
+    border-radius: 50%;
+    background: radial-gradient(circle, rgba(124,58,237,0.08) 0%, transparent 70%);
+    pointer-events: none;
+  }
+
+  .cover-grid {
+    position: absolute;
+    inset: 0;
+    background-image:
+      linear-gradient(rgba(30,48,88,0.25) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(30,48,88,0.25) 1px, transparent 1px);
+    background-size: 40px 40px;
+    pointer-events: none;
+  }
+
+  .cover-content {
+    position: relative;
+    z-index: 1;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    min-height: 100%;
+  }
+
+  .cover-eyebrow {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: var(--accent);
+    letter-spacing: 3px;
+    text-transform: uppercase;
+    margin-bottom: 16px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .cover-eyebrow::before {
+    content: '';
+    display: block;
+    width: 32px; height: 1px;
+    background: var(--accent);
+  }
+
+  .cover-title {
+    font-size: clamp(28px, 4vw, 52px);
+    font-weight: 800;
+    line-height: 1.1;
+    margin-bottom: 12px;
+    background: linear-gradient(135deg, #fff 40%, var(--accent) 100%);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+  }
+
+  .cover-subtitle {
+    font-family: var(--font-mono);
+    font-size: 14px;
+    color: var(--accent);
+    margin-bottom: 40px;
+    letter-spacing: 1px;
+  }
+
+  .cover-meta-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 16px;
+    max-width: 640px;
+  }
+
+  .cover-meta-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 16px 20px;
+    position: relative;
+    overflow: hidden;
+  }
+
+  .cover-meta-card::before {
+    content: '';
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    height: 2px;
+    background: linear-gradient(90deg, var(--accent), transparent);
+  }
+
+  .cover-meta-label {
+    font-family: var(--font-mono);
+    font-size: 9px;
+    color: var(--text-muted);
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    margin-bottom: 6px;
+  }
+
+  .cover-meta-value {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--text);
+    line-height: 1.4;
+  }
+
+  .cover-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    background: rgba(0,212,255,0.1);
+    border: 1px solid rgba(0,212,255,0.3);
+    border-radius: 20px;
+    padding: 4px 12px;
+    font-family: var(--font-mono);
+    font-size: 10px;
+    color: var(--accent);
+    margin-bottom: 24px;
+  }
+
+  .pulse { display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); animation: pulse 2s infinite; }
+  @keyframes pulse { 0%,100%{opacity:1;transform:scale(1)} 50%{opacity:.4;transform:scale(0.8)} }
+
+  /* ── SLIDE CONTENT STYLES ─────────────────────────── */
+  .slide-header {
+    margin-bottom: 32px;
+  }
+
+  .slide-num {
+    font-family: var(--font-mono);
+    font-size: 10px;
+    color: var(--text-muted);
+    letter-spacing: 2px;
+    margin-bottom: 8px;
+  }
+
+  .slide-title {
+    font-size: clamp(22px, 3vw, 34px);
+    font-weight: 800;
+    line-height: 1.15;
+    color: var(--text);
+    position: relative;
+    padding-left: 16px;
+  }
+
+  .slide-title::before {
+    content: '';
+    position: absolute;
+    left: 0; top: 4px; bottom: 4px;
+    width: 3px;
+    background: linear-gradient(180deg, var(--accent), var(--accent2));
+    border-radius: 2px;
+  }
+
+  .slide-desc {
+    font-family: var(--font-mono);
+    font-size: 12px;
+    color: var(--text-dim);
+    margin-top: 8px;
+    padding-left: 16px;
+  }
+
+  /* ── CARDS ─────────────────────────────────────────── */
+  .cards {
+    display: grid;
+    gap: 16px;
+  }
+
+  .cards-2 { grid-template-columns: 1fr 1fr; }
+  .cards-3 { grid-template-columns: repeat(3, 1fr); }
+  .cards-4 { grid-template-columns: repeat(4, 1fr); }
+
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 20px;
+    position: relative;
+    overflow: hidden;
+    transition: border-color 0.2s, transform 0.2s;
+  }
+
+  .card:hover {
+    border-color: var(--accent);
+    transform: translateY(-2px);
+  }
+
+  .card-accent { border-left: 3px solid var(--accent); }
+  .card-accent2 { border-left: 3px solid var(--accent2); }
+  .card-accent3 { border-left: 3px solid var(--accent3); }
+  .card-accent4 { border-left: 3px solid var(--accent4); }
+  .card-accent5 { border-left: 3px solid var(--accent5); }
+
+  .card-icon {
+    font-size: 24px;
+    margin-bottom: 12px;
+    display: block;
+  }
+
+  .card-title {
+    font-size: 14px;
+    font-weight: 700;
+    margin-bottom: 8px;
+    color: var(--text);
+  }
+
+  .card-body {
+    font-size: 12px;
+    color: var(--text-dim);
+    line-height: 1.6;
+    font-family: var(--font-mono);
+  }
+
+  /* ── KEYWORDS ──────────────────────────────────────── */
+  .kw {
+    color: var(--accent);
+    font-weight: 700;
+  }
+
+  .kw2 { color: var(--accent2); font-weight: 700; }
+  .kw3 { color: var(--accent3); font-weight: 700; }
+  .kw4 { color: var(--accent4); font-weight: 700; }
+  .kw5 { color: var(--accent5); font-weight: 700; }
+
+  /* ── CODE BLOCKS ───────────────────────────────────── */
+  .code-block {
+    background: #060a10;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 16px;
+    font-family: var(--font-mono);
+    font-size: 12px;
+    color: #7dd3fc;
+    line-height: 1.7;
+    overflow-x: auto;
+    position: relative;
+  }
+
+  .code-block::before {
+    content: 'TERMINAL';
+    position: absolute;
+    top: 8px; right: 12px;
+    font-size: 9px;
+    color: var(--text-muted);
+    letter-spacing: 2px;
+  }
+
+  .code-green { color: var(--accent3); }
+  .code-yellow { color: var(--accent4); }
+  .code-red { color: var(--accent5); }
+  .code-purple { color: #c084fc; }
+  .code-comment { color: var(--text-muted); }
+
+  /* ── FLOW DIAGRAM ──────────────────────────────────── */
+  .flow {
+    display: flex;
+    align-items: center;
+    gap: 0;
+    flex-wrap: wrap;
+    margin: 20px 0;
+  }
+
+  .flow-node {
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 12px 16px;
+    text-align: center;
+    min-width: 100px;
+    position: relative;
+    flex-shrink: 0;
+  }
+
+  .flow-node-icon { font-size: 20px; margin-bottom: 4px; display: block; }
+  .flow-node-label { font-size: 11px; color: var(--text-dim); font-family: var(--font-mono); }
+  .flow-node-title { font-size: 12px; font-weight: 700; color: var(--text); }
+
+  .flow-arrow {
+    color: var(--accent);
+    font-size: 18px;
+    padding: 0 8px;
+    flex-shrink: 0;
+  }
+
+  /* ── TABLE ─────────────────────────────────────────── */
+  .data-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-family: var(--font-mono);
+    font-size: 12px;
+  }
+
+  .data-table th {
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    padding: 10px 14px;
+    text-align: left;
+    color: var(--accent);
+    font-size: 11px;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+  }
+
+  .data-table td {
+    border: 1px solid var(--border);
+    padding: 9px 14px;
+    color: var(--text-dim);
+    vertical-align: top;
+  }
+
+  .data-table tr:hover td { background: rgba(0,212,255,0.03); }
+
+  /* ── BADGE ─────────────────────────────────────────── */
+  .badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 10px;
+    border-radius: 20px;
+    font-family: var(--font-mono);
+    font-size: 10px;
+    font-weight: 700;
+  }
+
+  .badge-blue { background: rgba(0,212,255,0.12); border: 1px solid rgba(0,212,255,0.3); color: var(--accent); }
+  .badge-purple { background: rgba(124,58,237,0.12); border: 1px solid rgba(124,58,237,0.3); color: #a78bfa; }
+  .badge-green { background: rgba(16,185,129,0.12); border: 1px solid rgba(16,185,129,0.3); color: var(--accent3); }
+  .badge-yellow { background: rgba(245,158,11,0.12); border: 1px solid rgba(245,158,11,0.3); color: var(--accent4); }
+  .badge-red { background: rgba(239,68,68,0.12); border: 1px solid rgba(239,68,68,0.3); color: var(--accent5); }
+
+  /* ── SEVERITY TABLE ────────────────────────────────── */
+  .sev-row { display: flex; align-items: center; gap: 12px; padding: 8px 12px; border-radius: 6px; margin-bottom: 6px; background: var(--surface); border: 1px solid var(--border); }
+  .sev-num { font-family: var(--font-mono); font-size: 18px; font-weight: 700; min-width: 32px; text-align: center; }
+  .sev-name { font-weight: 700; font-size: 13px; min-width: 100px; }
+  .sev-desc { font-family: var(--font-mono); font-size: 11px; color: var(--text-dim); }
+
+  /* ── ARCHITECTURE DIAGRAM ──────────────────────────── */
+  .arch-diagram {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    padding: 20px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+  }
+
+  .arch-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    width: 100%;
+    justify-content: center;
+  }
+
+  .arch-box {
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 10px 16px;
+    text-align: center;
+    min-width: 110px;
+    font-size: 12px;
+    font-family: var(--font-mono);
+    color: var(--text-dim);
+    position: relative;
+  }
+
+  .arch-box.primary {
+    border-color: var(--accent);
+    color: var(--accent);
+    background: rgba(0,212,255,0.06);
+  }
+
+  .arch-box.secondary {
+    border-color: var(--accent2);
+    color: #a78bfa;
+    background: rgba(124,58,237,0.06);
+  }
+
+  .arch-box.tertiary {
+    border-color: var(--accent3);
+    color: var(--accent3);
+    background: rgba(16,185,129,0.06);
+  }
+
+  .arch-box.warning {
+    border-color: var(--accent4);
+    color: var(--accent4);
+    background: rgba(245,158,11,0.06);
+  }
+
+  .arch-line { color: var(--text-muted); font-size: 16px; }
+  .arch-line-v { writing-mode: vertical-lr; font-size: 16px; color: var(--text-muted); }
+
+  /* ── INFO BOX ──────────────────────────────────────── */
+  .info-box {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 16px 20px;
+    margin: 12px 0;
+    position: relative;
+  }
+
+  .info-box-title {
+    font-size: 13px;
+    font-weight: 700;
+    margin-bottom: 8px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .info-box-body {
+    font-family: var(--font-mono);
+    font-size: 12px;
+    color: var(--text-dim);
+    line-height: 1.7;
+  }
+
+  /* ── LIST ITEMS ────────────────────────────────────── */
+  .list-item {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    padding: 8px 0;
+    border-bottom: 1px solid rgba(30,48,88,0.5);
+    font-family: var(--font-mono);
+    font-size: 12px;
+    color: var(--text-dim);
+    line-height: 1.5;
+  }
+
+  .list-item:last-child { border-bottom: none; }
+
+  .list-dot {
+    color: var(--accent);
+    font-size: 16px;
+    line-height: 1;
+    margin-top: 1px;
+    flex-shrink: 0;
+  }
+
+  /* ── METRIC CARD ───────────────────────────────────── */
+  .metric {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 20px;
+    text-align: center;
+  }
+
+  .metric-value {
+    font-size: 32px;
+    font-weight: 800;
+    font-family: var(--font-mono);
+    color: var(--accent);
+    line-height: 1;
+    margin-bottom: 6px;
+  }
+
+  .metric-label {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: var(--text-muted);
+    text-transform: uppercase;
+    letter-spacing: 1px;
+  }
+
+  /* ── SECTION DIVIDERS ──────────────────────────────── */
+  .divider {
+    height: 1px;
+    background: linear-gradient(90deg, var(--border), transparent);
+    margin: 20px 0;
+  }
+
+  /* ── TAG ────────────────────────────────────────────── */
+  .tag {
+    display: inline-block;
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    padding: 2px 8px;
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: var(--text-dim);
+    margin: 2px;
+  }
+
+  /* ── TIMELINE ──────────────────────────────────────── */
+  .timeline { position: relative; padding-left: 24px; }
+  .timeline::before { content:''; position: absolute; left: 7px; top: 8px; bottom: 8px; width: 2px; background: var(--border); }
+  .tl-item { position: relative; margin-bottom: 16px; }
+  .tl-dot {
+    position: absolute; left: -24px; top: 3px;
+    width: 14px; height: 14px; border-radius: 50%;
+    background: var(--accent); border: 2px solid var(--bg);
+  }
+  .tl-dot.d2 { background: var(--accent2); }
+  .tl-dot.d3 { background: var(--accent3); }
+  .tl-dot.d4 { background: var(--accent4); }
+  .tl-dot.d5 { background: var(--accent5); }
+  .tl-title { font-size: 13px; font-weight: 700; color: var(--text); margin-bottom: 4px; }
+  .tl-body { font-family: var(--font-mono); font-size: 12px; color: var(--text-dim); line-height: 1.5; }
+
+  /* ── BG DECORATIONS ────────────────────────────────── */
+  .slide-bg-decoration {
+    position: absolute;
+    top: 0; right: 0;
+    width: 300px; height: 300px;
+    background: radial-gradient(circle at 80% 20%, rgba(0,212,255,0.04) 0%, transparent 60%);
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  .slide-inner > * { position: relative; z-index: 1; }
+
+  /* ── FOOTER ────────────────────────────────────────── */
+  #footer {
+    height: 36px;
+    background: var(--surface);
+    border-top: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 20px;
+    flex-shrink: 0;
+  }
+
+  .footer-info {
+    font-family: var(--font-mono);
+    font-size: 10px;
+    color: var(--text-muted);
+    display: flex;
+    align-items: center;
+    gap: 16px;
+  }
+
+  .footer-keys {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+  }
+
+  .key {
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 3px;
+    padding: 1px 6px;
+    font-family: var(--font-mono);
+    font-size: 10px;
+    color: var(--text-muted);
+  }
+
+  /* ── SMTP FLOW SPECIFIC ────────────────────────────── */
+  .smtp-flow {
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    gap: 8px;
+    align-items: start;
+    margin: 16px 0;
+  }
+
+  .smtp-server {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 14px;
+  }
+
+  .smtp-server-title {
+    font-size: 12px;
+    font-weight: 700;
+    margin-bottom: 8px;
+    text-align: center;
+    font-family: var(--font-mono);
+  }
+
+  .smtp-commands {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    align-items: center;
+    padding-top: 20px;
+  }
+
+  .smtp-cmd {
+    font-family: var(--font-mono);
+    font-size: 10px;
+    color: var(--accent);
+    white-space: nowrap;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+  }
+
+  .smtp-resp {
+    font-family: var(--font-mono);
+    font-size: 10px;
+    color: var(--accent3);
+    white-space: nowrap;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+  }
+
+  /* ── RFC COMPARE ───────────────────────────────────── */
+  .compare-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 20px;
+    margin: 16px 0;
+  }
+
+  .compare-col {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    overflow: hidden;
+  }
+
+  .compare-header {
+    padding: 12px 16px;
+    font-weight: 700;
+    font-size: 13px;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .compare-body {
+    padding: 12px 16px;
+  }
+
+  /* ── ANIMATION ─────────────────────────────────────── */
+  @keyframes fadeInUp {
+    from { opacity: 0; transform: translateY(20px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  .slide.active .slide-inner > * {
+    animation: fadeInUp 0.4s ease forwards;
+  }
+
+  .slide.active .slide-inner > *:nth-child(1) { animation-delay: 0.05s; opacity: 0; }
+  .slide.active .slide-inner > *:nth-child(2) { animation-delay: 0.12s; opacity: 0; }
+  .slide.active .slide-inner > *:nth-child(3) { animation-delay: 0.19s; opacity: 0; }
+  .slide.active .slide-inner > *:nth-child(4) { animation-delay: 0.26s; opacity: 0; }
+  .slide.active .slide-inner > *:nth-child(5) { animation-delay: 0.33s; opacity: 0; }
+  .slide.active .slide-inner > *:nth-child(6) { animation-delay: 0.40s; opacity: 0; }
+  .slide.active .slide-inner > *:nth-child(7) { animation-delay: 0.47s; opacity: 0; }
+
+  /* Utility */
+  .mt-8 { margin-top: 8px; }
+  .mt-12 { margin-top: 12px; }
+  .mt-16 { margin-top: 16px; }
+  .mt-20 { margin-top: 20px; }
+  .mb-8 { margin-bottom: 8px; }
+  .mb-12 { margin-bottom: 12px; }
+  .mb-16 { margin-bottom: 16px; }
+  .flex { display: flex; }
+  .flex-wrap { flex-wrap: wrap; }
+  .gap-8 { gap: 8px; }
+  .gap-12 { gap: 12px; }
+  .items-center { align-items: center; }
+</style>
+</head>
+<body>
+
+<!-- SIDEBAR -->
+<aside id="sidebar">
+  <div class="sidebar-header">
+    <div class="sidebar-logo">▸ UDABOL · 2026</div>
+    <div class="sidebar-title">Monitoreo de Red<br>SMTP &amp; Syslog</div>
+  </div>
+  <nav class="sidebar-nav" id="nav-list"></nav>
+  <div class="sidebar-footer">
+    <div class="progress-bar"><div class="progress-fill" id="progress"></div></div>
+    <div class="slide-counter" id="counter">01 / 25</div>
+  </div>
+</aside>
+
+<!-- MAIN AREA -->
+<div id="main">
+  <div id="topbar">
+    <div class="topbar-info">
+      <span class="topbar-tag">SLIDE <span id="topbar-num">01</span></span>
+      <span id="topbar-slide-title">Portada</span>
+    </div>
+    <div class="topbar-nav">
+      <button class="btn" id="btn-prev">← Anterior</button>
+      <button class="btn" id="btn-next">Siguiente →</button>
+    </div>
+  </div>
+
+  <div id="slider-wrapper">
+    <div id="slider">
+
+      <!-- ══════════════════════════════════════════════ -->
+      <!-- SLIDE 1 — PORTADA -->
+      <!-- ══════════════════════════════════════════════ -->
+      <div class="slide slide-cover active" id="slide-1">
+        <div class="cover-grid"></div>
+        <div class="slide-inner cover-content">
+          <div class="cover-badge"><span class="pulse"></span> Redes de Computadoras · 2026</div>
+          <div class="cover-eyebrow">Presentación Académica</div>
+          <h1 class="cover-title">Monitoreo de Red<br>con SMTP y Syslog</h1>
+          <div class="cover-subtitle">// Análisis, Arquitectura y Detección de Incidentes</div>
+          <div class="cover-meta-grid">
+            <div class="cover-meta-card">
+              <div class="cover-meta-label">Estudiantes</div>
+              <div class="cover-meta-value">Naomi Suarez Ortiz<br>Samuel Jimenez Condori</div>
+            </div>
+            <div class="cover-meta-card">
+              <div class="cover-meta-label">Institución</div>
+              <div class="cover-meta-value">Universidad de Aquino Bolivia<br><span style="color:var(--accent);font-size:12px">UDABOL</span></div>
+            </div>
+            <div class="cover-meta-card">
+              <div class="cover-meta-label">Docente</div>
+              <div class="cover-meta-value">Ing. Harold Eastman</div>
+            </div>
+            <div class="cover-meta-card">
+              <div class="cover-meta-label">Año Académico</div>
+              <div class="cover-meta-value" style="color:var(--accent);font-size:22px;font-family:var(--font-mono)">2026</div>
+            </div>
+          </div>
+          <div style="margin-top:24px;display:flex;gap:10px;flex-wrap:wrap">
+            <span class="badge badge-blue">SMTP Protocol</span>
+            <span class="badge badge-purple">Syslog RFC 5424</span>
+            <span class="badge badge-green">Network Security</span>
+            <span class="badge badge-yellow">Log Correlation</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- ══════════════════════════════════════════════ -->
+      <!-- SLIDE 2 — MONITOREO VS OBSERVABILIDAD -->
+      <!-- ══════════════════════════════════════════════ -->
+      <div class="slide" id="slide-2">
+        <div class="slide-bg-decoration"></div>
+        <div class="slide-inner">
+          <div class="slide-header">
+            <div class="slide-num">02 / 25 — FUNDAMENTOS</div>
+            <h2 class="slide-title">Monitoreo vs Observabilidad</h2>
+            <p class="slide-desc">Diferencias conceptuales en la visibilidad de sistemas de red</p>
+          </div>
+          <div class="cards cards-2">
+            <div class="card card-accent">
+              <span class="card-icon">📊</span>
+              <div class="card-title"><span class="kw">Monitoreo</span> de Red</div>
+              <div class="card-body">Proceso de <span class="kw">recolección continua</span> de métricas predefinidas sobre el estado y rendimiento de una red. Se enfoca en <span class="kw">qué</span> está pasando mediante alertas y dashboards.<br><br>
+              Responde: ¿El sistema <span class="kw">está disponible</span>? ¿Está dentro de umbrales?</div>
+            </div>
+            <div class="card card-accent2">
+              <span class="card-icon">🔭</span>
+              <div class="card-title"><span class="kw2">Observabilidad</span></div>
+              <div class="card-body">Capacidad de inferir el <span class="kw2">estado interno</span> de un sistema a partir de sus salidas externas. Cubre <span class="kw2">métricas, logs y trazas</span> (los tres pilares).<br><br>
+              Responde: ¿<span class="kw2">Por qué</span> está fallando? ¿Cuál es la causa raíz?</div>
+            </div>
+          </div>
+          <div class="divider"></div>
+          <div class="info-box">
+            <div class="info-box-title">⚡ Relación clave</div>
+            <div class="info-box-body">El <span class="kw">monitoreo</span> es un subconjunto de la observabilidad. Un sistema observable incluye capacidades de monitoreo más análisis profundo de <span class="kw3">logs</span>, <span class="kw4">trazas distribuidas</span> y <span class="kw2">correlación de eventos</span>. Para redes como SMTP y Syslog, ambas perspectivas son complementarias.</div>
+          </div>
+          <div class="cards cards-3 mt-16">
+            <div class="card" style="text-align:center">
+              <div style="font-size:28px;margin-bottom:8px">📈</div>
+              <div class="card-title">Métricas</div>
+              <div class="card-body">Datos numéricos en el tiempo</div>
+            </div>
+            <div class="card" style="text-align:center">
+              <div style="font-size:28px;margin-bottom:8px">📝</div>
+              <div class="card-title">Logs</div>
+              <div class="card-body">Registros de eventos del sistema</div>
+            </div>
+            <div class="card" style="text-align:center">
+              <div style="font-size:28px;margin-bottom:8px">🔗</div>
+              <div class="card-title">Trazas</div>
+              <div class="card-body">Flujo de transacciones distribuidas</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ══════════════════════════════════════════════ -->
+      <!-- SLIDE 3 — TIPOS DE MONITOREO -->
+      <!-- ══════════════════════════════════════════════ -->
+      <div class="slide" id="slide-3">
+        <div class="slide-bg-decoration"></div>
+        <div class="slide-inner">
+          <div class="slide-header">
+            <div class="slide-num">03 / 25 — FUNDAMENTOS</div>
+            <h2 class="slide-title">Tipos de Monitoreo de Red</h2>
+            <p class="slide-desc">Clasificación según el método de recolección de datos</p>
+          </div>
+          <div class="cards cards-2">
+            <div class="card card-accent">
+              <span class="card-icon">🔴</span>
+              <div class="card-title">Monitoreo <span class="kw">Activo</span></div>
+              <div class="card-body">Envía tráfico sintético a la red para medir comportamiento. Ejemplos: <span class="kw">ping ICMP</span>, pruebas TCP, simulaciones de conexión SMTP.<br><br>✔ Detecta fallos antes que el usuario<br>✘ Genera carga adicional en la red</div>
+            </div>
+            <div class="card card-accent2">
+              <span class="card-icon">🟣</span>
+              <div class="card-title">Monitoreo <span class="kw2">Pasivo</span></div>
+              <div class="card-body">Captura y analiza tráfico <span class="kw2">real existente</span> sin inyectar paquetes. Usa técnicas como <span class="kw2">port mirroring</span> y SPAN.<br><br>✔ Sin impacto en la red<br>✘ Solo detecta problemas cuando ocurren</div>
+            </div>
+            <div class="card card-accent3">
+              <span class="card-icon">🟢</span>
+              <div class="card-title">Monitoreo de <span class="kw3">Logs</span></div>
+              <div class="card-body">Recolección y análisis de registros generados por dispositivos: routers, servidores SMTP, firewalls. Base del protocolo <span class="kw3">Syslog</span>.<br><br>✔ Histórico detallado de eventos<br>✘ Requiere normalización y parseo</div>
+            </div>
+            <div class="card card-accent4">
+              <span class="card-icon">🟡</span>
+              <div class="card-title">Monitoreo de <span class="kw4">Tráfico</span></div>
+              <div class="card-body">Análisis de flujos de red mediante <span class="kw4">NetFlow</span>, IPFIX o sFlow. Identifica patrones de uso y anomalías en volumen.<br><br>✔ Visión de comportamiento de red<br>✘ Volumen masivo de datos</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ══════════════════════════════════════════════ -->
+      <!-- SLIDE 4 — MÉTRICAS CLAVE -->
+      <!-- ══════════════════════════════════════════════ -->
+      <div class="slide" id="slide-4">
+        <div class="slide-bg-decoration"></div>
+        <div class="slide-inner">
+          <div class="slide-header">
+            <div class="slide-num">04 / 25 — FUNDAMENTOS</div>
+            <h2 class="slide-title">Métricas Clave de Red</h2>
+            <p class="slide-desc">Indicadores fundamentales para evaluar el estado de la red</p>
+          </div>
+          <div class="cards cards-4">
+            <div class="metric">
+              <div class="metric-value">ms</div>
+              <div class="metric-label">Latencia</div>
+            </div>
+            <div class="metric">
+              <div class="metric-value" style="color:var(--accent2)">Mbps</div>
+              <div class="metric-label">Throughput</div>
+            </div>
+            <div class="metric">
+              <div class="metric-value" style="color:var(--accent5)">%</div>
+              <div class="metric-label">Pérdida pkts</div>
+            </div>
+            <div class="metric">
+              <div class="metric-value" style="color:var(--accent3)">BER</div>
+              <div class="metric-label">Tasa de Errores</div>
+            </div>
+          </div>
+          <div class="divider"></div>
+          <table class="data-table mt-16">
+            <thead>
+              <tr>
+                <th>Métrica</th>
+                <th>Definición</th>
+                <th>Fórmula / Unidad</th>
+                <th>Umbral crítico</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr><td><span class="kw">Latencia</span></td><td>Tiempo de viaje de un paquete de origen a destino</td><td>RTT = t₂ - t₁ (ms)</td><td>&gt; 150ms para VoIP</td></tr>
+              <tr><td><span class="kw2">Throughput</span></td><td>Tasa de transferencia de datos exitosa</td><td>bits/seg (Mbps, Gbps)</td><td>&lt; 80% de capacidad</td></tr>
+              <tr><td><span class="kw5">Pérdida de paquetes</span></td><td>Porcentaje de paquetes no entregados</td><td>(perdidos/enviados)×100</td><td>&gt; 1% es preocupante</td></tr>
+              <tr><td><span class="kw3">Jitter</span></td><td>Variación en la latencia entre paquetes</td><td>Desv. estándar RTT</td><td>&gt; 30ms afecta audio</td></tr>
+              <tr><td><span class="kw4">Disponibilidad</span></td><td>Porcentaje de tiempo en operación normal</td><td>(uptime/total)×100 %</td><td>SLA típico: 99.9%</td></tr>
+            </tbody>
+          </table>
+          <div class="info-box mt-16">
+            <div class="info-box-title">📧 Métricas específicas SMTP</div>
+            <div class="info-box-body">
+              <span class="kw">Tasa de entrega</span>: mensajes entregados / enviados ·
+              <span class="kw3">Tasa de rebote</span>: errores 4xx y 5xx ·
+              <span class="kw2">Tiempo de cola</span>: tiempo en espera antes de entrega ·
+              <span class="kw4">Throughput de correo</span>: mensajes/hora
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ══════════════════════════════════════════════ -->
+      <!-- SLIDE 5 — ARQUITECTURA DE MONITOREO -->
+      <!-- ══════════════════════════════════════════════ -->
+      <div class="slide" id="slide-5">
+        <div class="slide-bg-decoration"></div>
+        <div class="slide-inner">
+          <div class="slide-header">
+            <div class="slide-num">05 / 25 — ARQUITECTURA</div>
+            <h2 class="slide-title">Arquitectura de Monitoreo de Red</h2>
+            <p class="slide-desc">Componentes y flujo de datos en una infraestructura de monitoreo</p>
+          </div>
+          <div class="arch-diagram">
+            <div class="arch-row">
+              <div class="arch-box" style="min-width:90px">🖥️<br>Servidor<br>SMTP</div>
+              <div class="arch-box" style="min-width:90px">🌐<br>Router/<br>Switch</div>
+              <div class="arch-box" style="min-width:90px">🔥<br>Firewall</div>
+              <div class="arch-box" style="min-width:90px">💻<br>Clientes</div>
+            </div>
+            <div class="arch-row" style="flex-direction:column;gap:4px">
+              <div style="font-family:var(--font-mono);font-size:10px;color:var(--text-muted)">↓ Syslog UDP/514 | SNMP | Agentes</div>
+            </div>
+            <div class="arch-row">
+              <div class="arch-box primary" style="min-width:160px;padding:16px">📦<br><strong>Colectores / Agentes</strong><br><span style="font-size:10px">Rsyslog · Filebeat · SNMP Trap</span></div>
+            </div>
+            <div style="font-family:var(--font-mono);font-size:10px;color:var(--text-muted)">↓ Reenvío / Parsing / Normalización</div>
+            <div class="arch-row">
+              <div class="arch-box secondary" style="min-width:200px;padding:16px">🗄️<br><strong>Servidor Central de Logs</strong><br><span style="font-size:10px">Syslog Server · SIEM · ELK Stack</span></div>
+            </div>
+            <div style="font-family:var(--font-mono);font-size:10px;color:var(--text-muted)">↓ Análisis · Correlación · Alertas</div>
+            <div class="arch-row">
+              <div class="arch-box tertiary" style="min-width:140px">📊 Dashboard</div>
+              <div class="arch-line">→</div>
+              <div class="arch-box warning" style="min-width:140px">🚨 Alertas</div>
+              <div class="arch-line">→</div>
+              <div class="arch-box" style="min-width:140px">📋 Reportes</div>
+            </div>
+          </div>
+          <div class="cards cards-3 mt-16">
+            <div class="card card-accent">
+              <div class="card-title">🤖 Agentes</div>
+              <div class="card-body">Software instalado en dispositivos que recolecta y envía métricas. <span class="kw">Filebeat, Telegraf, collectd</span></div>
+            </div>
+            <div class="card card-accent2">
+              <div class="card-title">📦 Colectores</div>
+              <div class="card-body">Middleware que recibe datos de múltiples fuentes y los normaliza. <span class="kw2">Logstash, Fluentd</span></div>
+            </div>
+            <div class="card card-accent3">
+              <div class="card-title">🗄️ Servidor Central</div>
+              <div class="card-body">Almacena, indexa y correlaciona eventos. <span class="kw3">Elasticsearch, Splunk, Graylog</span></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ══════════════════════════════════════════════ -->
+      <!-- SLIDE 6 — FLUJO DE DATOS -->
+      <!-- ══════════════════════════════════════════════ -->
+      <div class="slide" id="slide-6">
+        <div class="slide-bg-decoration"></div>
+        <div class="slide-inner">
+          <div class="slide-header">
+            <div class="slide-num">06 / 25 — ARQUITECTURA</div>
+            <h2 class="slide-title">Flujo de Datos y Centralización</h2>
+            <p class="slide-desc">Cómo los datos de monitoreo llegan al servidor central</p>
+          </div>
+          <div class="flow" style="justify-content:center;gap:4px;flex-wrap:nowrap">
+            <div class="flow-node">
+              <span class="flow-node-icon">📟</span>
+              <div class="flow-node-title">Dispositivo</div>
+              <div class="flow-node-label">Fuente de datos</div>
+            </div>
+            <div class="flow-arrow">→</div>
+            <div class="flow-node" style="border-color:var(--accent)">
+              <span class="flow-node-icon">📤</span>
+              <div class="flow-node-title">Agente</div>
+              <div class="flow-node-label">Recolección</div>
+            </div>
+            <div class="flow-arrow">→</div>
+            <div class="flow-node" style="border-color:var(--accent2)">
+              <span class="flow-node-icon">🔄</span>
+              <div class="flow-node-title">Transformación</div>
+              <div class="flow-node-label">Parsing/Enrich</div>
+            </div>
+            <div class="flow-arrow">→</div>
+            <div class="flow-node" style="border-color:var(--accent3)">
+              <span class="flow-node-icon">🗃️</span>
+              <div class="flow-node-title">Almacén</div>
+              <div class="flow-node-label">Indexación</div>
+            </div>
+            <div class="flow-arrow">→</div>
+            <div class="flow-node" style="border-color:var(--accent4)">
+              <span class="flow-node-icon">📊</span>
+              <div class="flow-node-title">Análisis</div>
+              <div class="flow-node-label">Dashboard</div>
+            </div>
+          </div>
+          <div class="divider"></div>
+          <div class="cards cards-2">
+            <div class="card card-accent">
+              <div class="card-title">📡 Protocolos de Transporte</div>
+              <div class="card-body">
+                <div class="list-item"><span class="list-dot">▸</span><span><span class="kw">Syslog UDP 514</span> — Sin confirmación, rápido, puede perder mensajes</span></div>
+                <div class="list-item"><span class="list-dot">▸</span><span><span class="kw">Syslog TCP 514/6514</span> — Con confirmación, confiable</span></div>
+                <div class="list-item"><span class="list-dot">▸</span><span><span class="kw">SNMP Traps</span> — Notificaciones de dispositivos de red</span></div>
+                <div class="list-item"><span class="list-dot">▸</span><span><span class="kw">RELP</span> — Reliable Event Logging Protocol</span></div>
+              </div>
+            </div>
+            <div class="card card-accent2">
+              <div class="card-title">🔒 Centralización Segura</div>
+              <div class="card-body">
+                <div class="list-item"><span class="list-dot">▸</span><span><span class="kw2">TLS/SSL</span> en transporte de logs sensibles</span></div>
+                <div class="list-item"><span class="list-dot">▸</span><span><span class="kw2">Autenticación mutua</span> entre agente y colector</span></div>
+                <div class="list-item"><span class="list-dot">▸</span><span><span class="kw2">Compresión</span> para reducir ancho de banda</span></div>
+                <div class="list-item"><span class="list-dot">▸</span><span><span class="kw2">Buffers locales</span> en caso de red inestable</span></div>
+              </div>
+            </div>
+          </div>
+          <div class="code-block mt-16">
+<span class="code-comment"># rsyslog.conf — Reenvío centralizado con TLS</span>
+<span class="code-green">$DefaultNetstreamDriverCAFile</span> /etc/ssl/certs/ca.pem
+<span class="code-green">$ActionSendStreamDriver</span> gtls
+<span class="code-green">$ActionSendStreamDriverMode</span> 1
+<span class="code-yellow">*.* @@(o)logserver.empresa.local:6514</span>    <span class="code-comment"># TCP + TLS</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- ══════════════════════════════════════════════ -->
+      <!-- SLIDE 7 — DEFINICIÓN SMTP -->
+      <!-- ══════════════════════════════════════════════ -->
+      <div class="slide" id="slide-7">
+        <div class="slide-bg-decoration"></div>
+        <div class="slide-inner">
+          <div class="slide-header">
+            <div class="slide-num">07 / 25 — SMTP</div>
+            <h2 class="slide-title">Definición del Protocolo SMTP</h2>
+            <p class="slide-desc">Simple Mail Transfer Protocol — El estándar para envío de correo electrónico</p>
+          </div>
+          <div class="cards cards-2">
+            <div class="card card-accent" style="grid-column:1/-1">
+              <div class="card-title" style="font-size:16px">📧 ¿Qué es <span class="kw">SMTP</span>?</div>
+              <div class="card-body" style="font-size:13px;line-height:1.7">
+                <span class="kw">SMTP</span> (Simple Mail Transfer Protocol) es un protocolo de la capa de aplicación definido en <span class="kw">RFC 5321</span>. Es el estándar de Internet para la <span class="kw">transmisión de correo electrónico</span> entre servidores. Opera principalmente en modo <span class="kw">push</span>: transfiere mensajes del cliente al servidor o entre servidores de correo. Para <span class="kw">recuperar</span> correo se usan POP3 o IMAP.
+              </div>
+            </div>
+          </div>
+          <div class="cards cards-3 mt-16">
+            <div class="card card-accent">
+              <span class="card-icon">📅</span>
+              <div class="card-title">Historia</div>
+              <div class="card-body">Definido originalmente en <span class="kw">RFC 821</span> (1982) por Jonathan Postel. Actualizado en RFC 2821 (2001) y RFC 5321 (2008).</div>
+            </div>
+            <div class="card card-accent2">
+              <span class="card-icon">🔄</span>
+              <div class="card-title">Modo Push</div>
+              <div class="card-body">El cliente <span class="kw2">empuja</span> el mensaje al servidor destino. A diferencia de POP3/IMAP que <span class="kw2">jalan</span> mensajes.</div>
+            </div>
+            <div class="card card-accent3">
+              <span class="card-icon">🏗️</span>
+              <div class="card-title">Capa OSI</div>
+              <div class="card-body">Opera en la <span class="kw3">Capa 7 (Aplicación)</span>. Usa TCP para transporte confiable. Orientado a conexión.</div>
+            </div>
+          </div>
+          <div class="info-box mt-16">
+            <div class="info-box-title">🔑 Características principales</div>
+            <div class="info-box-body">
+              <span class="kw">Basado en texto</span> — Comandos y respuestas en ASCII legibles ·
+              <span class="kw2">Stateful</span> — Mantiene sesión durante la transacción ·
+              <span class="kw3">Extensible</span> — ESMTP (Extended SMTP) agrega capacidades como autenticación y cifrado ·
+              <span class="kw4">Cola de mensajes</span> — Reintenta entrega ante fallos temporales
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ══════════════════════════════════════════════ -->
+      <!-- SLIDE 8 — ARQUITECTURA CORREO -->
+      <!-- ══════════════════════════════════════════════ -->
+      <div class="slide" id="slide-8">
+        <div class="slide-bg-decoration"></div>
+        <div class="slide-inner">
+          <div class="slide-header">
+            <div class="slide-num">08 / 25 — SMTP</div>
+            <h2 class="slide-title">Arquitectura del Sistema de Correo</h2>
+            <p class="slide-desc">Componentes que participan en la entrega de un mensaje de correo</p>
+          </div>
+          <div class="arch-diagram">
+            <div class="arch-row">
+              <div class="arch-box" style="min-width:120px">
+                💻 <strong>MUA</strong><br>
+                <span style="font-size:10px">Mail User Agent<br>Outlook, Thunderbird</span>
+              </div>
+              <div class="arch-line">──SMTP──→</div>
+              <div class="arch-box primary" style="min-width:130px">
+                📤 <strong>MTA (Origen)</strong><br>
+                <span style="font-size:10px">Mail Transfer Agent<br>Postfix, Sendmail</span>
+              </div>
+              <div class="arch-line">──SMTP──→</div>
+              <div class="arch-box secondary" style="min-width:120px">
+                🔀 <strong>MTA (Relay)</strong><br>
+                <span style="font-size:10px">Servidor intermediario</span>
+              </div>
+            </div>
+            <div style="font-family:var(--font-mono);font-size:10px;color:var(--text-muted);padding:4px 0">↓ DNS MX lookup → SMTP entrega final</div>
+            <div class="arch-row">
+              <div class="arch-box warning" style="min-width:130px">
+                📦 <strong>MDA</strong><br>
+                <span style="font-size:10px">Mail Delivery Agent<br>Dovecot, Procmail</span>
+              </div>
+              <div class="arch-line">←─POP3/IMAP─</div>
+              <div class="arch-box tertiary" style="min-width:120px">
+                📥 <strong>MUA (Destino)</strong><br>
+                <span style="font-size:10px">Cliente de correo</span>
+              </div>
+            </div>
+          </div>
+          <div class="cards cards-3 mt-16">
+            <div class="card card-accent">
+              <div class="card-title">💻 MUA — Mail User Agent</div>
+              <div class="card-body">Interfaz del usuario para redactar, enviar y leer correos. Ejemplos: <span class="kw">Gmail, Outlook, Thunderbird</span>. Envía via SMTP, recibe via POP3/IMAP.</div>
+            </div>
+            <div class="card card-accent2">
+              <div class="card-title">🔄 MTA — Mail Transfer Agent</div>
+              <div class="card-body">Núcleo del sistema de correo. Enruta y transfiere mensajes entre servidores usando <span class="kw2">SMTP</span>. Consulta <span class="kw2">DNS MX records</span> para encontrar destino.</div>
+            </div>
+            <div class="card card-accent3">
+              <div class="card-title">📦 MDA — Mail Delivery Agent</div>
+              <div class="card-body">Entrega el mensaje al <span class="kw3">buzón del usuario</span> en el servidor final. Puede aplicar filtros, antispam y reglas antes de depositar.</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ══════════════════════════════════════════════ -->
+      <!-- SLIDE 9 — FUNCIONAMIENTO TÉCNICO SMTP -->
+      <!-- ══════════════════════════════════════════════ -->
+      <div class="slide" id="slide-9">
+        <div class="slide-bg-decoration"></div>
+        <div class="slide-inner">
+          <div class="slide-header">
+            <div class="slide-num">09 / 25 — SMTP</div>
+            <h2 class="slide-title">Funcionamiento Técnico SMTP</h2>
+            <p class="slide-desc">Secuencia de comandos en una sesión SMTP típica</p>
+          </div>
+          <div class="cards-2 cards" style="margin-bottom:16px">
+            <div class="code-block" style="grid-column:1/-1;position:relative">
+<span class="code-comment">═══ SESIÓN SMTP COMPLETA ═══════════════════════════════</span>
+S: <span class="code-green">220</span> mail.servidor.com ESMTP Postfix (Ubuntu)
+C: <span class="code-yellow">EHLO</span> cliente.origen.com
+S: <span class="code-green">250-</span>mail.servidor.com Hello cliente.origen.com
+S: <span class="code-green">250-</span>SIZE 10240000
+S: <span class="code-green">250-</span>STARTTLS
+S: <span class="code-green">250 </span>AUTH LOGIN PLAIN
+
+C: <span class="code-yellow">STARTTLS</span>
+S: <span class="code-green">220</span> Ready to start TLS
+
+C: <span class="code-yellow">MAIL FROM:</span>&lt;naomi@origen.com&gt;
+S: <span class="code-green">250</span> Ok
+
+C: <span class="code-yellow">RCPT TO:</span>&lt;samuel@destino.com&gt;
+S: <span class="code-green">250</span> Ok
+
+C: <span class="code-yellow">DATA</span>
+S: <span class="code-green">354</span> End data with &lt;CR&gt;&lt;LF&gt;.&lt;CR&gt;&lt;LF&gt;
+
+C: <span class="code-purple">Subject: Monitoreo SMTP</span>
+C: <span class="code-purple">From: naomi@origen.com</span>
+C: [cuerpo del mensaje]
+C: <span class="code-yellow">.</span>
+S: <span class="code-green">250</span> Ok: queued as A7B2D
+
+C: <span class="code-yellow">QUIT</span>
+S: <span class="code-green">221</span> Bye
+            </div>
+          </div>
+          <div class="cards cards-4">
+            <div class="card" style="text-align:center;padding:14px">
+              <div class="card-title" style="color:var(--accent)">EHLO/HELO</div>
+              <div class="card-body">Saludo inicial, identifica cliente</div>
+            </div>
+            <div class="card" style="text-align:center;padding:14px">
+              <div class="card-title" style="color:var(--accent2)">MAIL FROM</div>
+              <div class="card-body">Define remitente (envelope)</div>
+            </div>
+            <div class="card" style="text-align:center;padding:14px">
+              <div class="card-title" style="color:var(--accent3)">RCPT TO</div>
+              <div class="card-body">Define destinatario(s)</div>
+            </div>
+            <div class="card" style="text-align:center;padding:14px">
+              <div class="card-title" style="color:var(--accent4)">DATA</div>
+              <div class="card-body">Inicia cuerpo del mensaje</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ══════════════════════════════════════════════ -->
+      <!-- SLIDE 10 — PUERTOS Y SEGURIDAD -->
+      <!-- ══════════════════════════════════════════════ -->
+      <div class="slide" id="slide-10">
+        <div class="slide-bg-decoration"></div>
+        <div class="slide-inner">
+          <div class="slide-header">
+            <div class="slide-num">10 / 25 — SMTP</div>
+            <h2 class="slide-title">Puertos SMTP y Seguridad</h2>
+            <p class="slide-desc">Configuración de puertos, TLS y mecanismos de autenticación</p>
+          </div>
+          <div class="cards cards-3">
+            <div class="card card-accent5">
+              <span class="card-icon">🔓</span>
+              <div class="card-title">Puerto <span class="kw5">25</span></div>
+              <div class="card-body">Comunicación <span class="kw5">servidor a servidor</span> (MTA-MTA). Generalmente bloqueado por ISPs para clientes. Sin cifrado por defecto.</div>
+            </div>
+            <div class="card card-accent4">
+              <span class="card-icon">🔐</span>
+              <div class="card-title">Puerto <span class="kw4">587</span></div>
+              <div class="card-body"><span class="kw4">Submission port</span>. Para clientes (MUA→MTA). Requiere autenticación. Soporta <span class="kw4">STARTTLS</span>. Recomendado para usuarios.</div>
+            </div>
+            <div class="card card-accent3">
+              <span class="card-icon">🔒</span>
+              <div class="card-title">Puerto <span class="kw3">465</span></div>
+              <div class="card-body"><span class="kw3">SMTPS</span> — SSL/TLS implícito desde el inicio de la conexión. Histórico pero ampliamente soportado por clientes modernos.</div>
+            </div>
+          </div>
+          <div class="divider"></div>
+          <div class="cards cards-2">
+            <div class="card card-accent">
+              <div class="card-title">⚡ STARTTLS</div>
+              <div class="card-body">Extensión SMTP que <span class="kw">actualiza</span> una conexión en texto plano a cifrada TLS sin cambiar de puerto. Negocia TLS dentro de la sesión SMTP.<br><br>
+              <div class="code-block" style="margin-top:8px;font-size:10px">C: <span class="code-yellow">STARTTLS</span>
+S: <span class="code-green">220</span> Ready to start TLS
+[TLS handshake]</div></div>
+            </div>
+            <div class="card card-accent2">
+              <div class="card-title">🛡️ Autenticación SMTP</div>
+              <div class="card-body">
+                <div class="list-item"><span class="list-dot">▸</span><span><span class="kw2">AUTH PLAIN</span> — Credenciales en base64 (solo sobre TLS)</span></div>
+                <div class="list-item"><span class="list-dot">▸</span><span><span class="kw2">AUTH LOGIN</span> — Usuario/contraseña separados</span></div>
+                <div class="list-item"><span class="list-dot">▸</span><span><span class="kw2">AUTH CRAM-MD5</span> — Desafío-respuesta con hash MD5</span></div>
+                <div class="list-item"><span class="list-dot">▸</span><span><span class="kw2">AUTH XOAUTH2</span> — Tokens OAuth 2.0 (Gmail)</span></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ══════════════════════════════════════════════ -->
+      <!-- SLIDE 11 — VULNERABILIDADES SMTP -->
+      <!-- ══════════════════════════════════════════════ -->
+      <div class="slide" id="slide-11">
+        <div class="slide-bg-decoration"></div>
+        <div class="slide-inner">
+          <div class="slide-header">
+            <div class="slide-num">11 / 25 — SMTP</div>
+            <h2 class="slide-title">Vulnerabilidades en SMTP</h2>
+            <p class="slide-desc">Ataques comunes y vectores de explotación del protocolo de correo</p>
+          </div>
+          <div class="cards cards-3">
+            <div class="card card-accent5">
+              <span class="card-icon">📬</span>
+              <div class="card-title"><span class="kw5">Open Relay</span></div>
+              <div class="card-body">Servidor SMTP mal configurado que acepta y reenvía correos de <span class="kw5">cualquier origen a cualquier destino</span>. Explotado por spammers para enviar millones de mensajes anónimamente. Mitigación: restricción por IP/autenticación.</div>
+            </div>
+            <div class="card card-accent5">
+              <span class="card-icon">🎣</span>
+              <div class="card-title"><span class="kw5">Phishing / Spoofing</span></div>
+              <div class="card-body">Falsificación del campo <span class="kw5">MAIL FROM</span> o cabeceras <span class="kw5">From:</span> para impersonar remitentes legítimos. Combatido con <span class="kw3">SPF, DKIM y DMARC</span>.</div>
+            </div>
+            <div class="card card-accent5">
+              <span class="card-icon">💣</span>
+              <div class="card-title"><span class="kw5">Mail Bombing</span></div>
+              <div class="card-body">Envío masivo de correos para saturar el servidor, causar <span class="kw5">DoS</span> o agotar espacio en disco. Requiere rate limiting y filtros de volumen.</div>
+            </div>
+          </div>
+          <div class="divider"></div>
+          <div class="cards cards-2">
+            <div class="card card-accent3">
+              <div class="card-title">🛡️ Contramedidas SPF/DKIM/DMARC</div>
+              <div class="card-body">
+                <div class="list-item"><span class="list-dot">▸</span><span><span class="kw3">SPF</span> (Sender Policy Framework) — Registro DNS que lista IPs autorizadas a enviar correo por el dominio</span></div>
+                <div class="list-item"><span class="list-dot">▸</span><span><span class="kw3">DKIM</span> — Firma digital en cabeceras del correo, verificable por el receptor</span></div>
+                <div class="list-item"><span class="list-dot">▸</span><span><span class="kw3">DMARC</span> — Política que indica qué hacer si SPF/DKIM fallan (quarantine, reject)</span></div>
+              </div>
+            </div>
+            <div class="card card-accent4">
+              <div class="card-title">⚠️ Otros vectores</div>
+              <div class="card-body">
+                <div class="list-item"><span class="list-dot">▸</span><span><span class="kw4">SMTP Injection</span> — Inserción de cabeceras maliciosas via formularios web</span></div>
+                <div class="list-item"><span class="list-dot">▸</span><span><span class="kw4">Harvest de usuarios</span> — VRFY/EXPN para enumerar cuentas válidas</span></div>
+                <div class="list-item"><span class="list-dot">▸</span><span><span class="kw4">Ataques MitM</span> — Intercepcón sin TLS en tránsito</span></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ══════════════════════════════════════════════ -->
+      <!-- SLIDE 12 — LOGS Y MÉTRICAS SMTP -->
+      <!-- ══════════════════════════════════════════════ -->
+      <div class="slide" id="slide-12">
+        <div class="slide-bg-decoration"></div>
+        <div class="slide-inner">
+          <div class="slide-header">
+            <div class="slide-num">12 / 25 — MONITOREO SMTP</div>
+            <h2 class="slide-title">Logs y Métricas del Servidor de Correo</h2>
+            <p class="slide-desc">Qué monitorear en un servidor SMTP y cómo interpretarlo</p>
+          </div>
+          <div class="code-block" style="margin-bottom:16px">
+<span class="code-comment"># /var/log/mail.log — Entradas típicas de Postfix</span>
+Apr 22 10:14:01 mail postfix/smtpd[1234]: <span class="code-green">connect from</span> cliente[192.168.1.50]
+Apr 22 10:14:02 mail postfix/smtpd[1234]: A1B2C: <span class="code-yellow">client=</span>cliente[192.168.1.50]
+Apr 22 10:14:02 mail postfix/cleanup[1235]: A1B2C: <span class="code-purple">message-id=</span>&lt;abc123@origen.com&gt;
+Apr 22 10:14:03 mail postfix/qmgr[2]: A1B2C: <span class="code-green">from=</span>&lt;naomi@origen.com&gt;, size=2048
+Apr 22 10:14:04 mail postfix/smtp[1236]: A1B2C: <span class="code-green">to=</span>&lt;samuel@destino.com&gt;, relay=destino.com[10.0.0.1]:25, <span class="code-green">status=sent</span>
+Apr 22 10:15:10 mail postfix/smtpd[1240]: <span class="code-red">NOQUEUE: reject:</span> RCPT from unknown[5.5.5.5]: <span class="code-red">554</span> Service unavailable
+          </div>
+          <div class="cards cards-3">
+            <div class="card card-accent3">
+              <div class="card-title">📊 Métricas de Entrega</div>
+              <div class="card-body">
+                <div class="list-item"><span class="list-dot">▸</span><span><span class="kw3">Tasa de entrega</span>: % mensajes con status=sent</span></div>
+                <div class="list-item"><span class="list-dot">▸</span><span><span class="kw3">Throughput</span>: mensajes entregados/hora</span></div>
+                <div class="list-item"><span class="list-dot">▸</span><span><span class="kw3">Tamaño de cola</span>: mensajes en deferred queue</span></div>
+              </div>
+            </div>
+            <div class="card card-accent4">
+              <div class="card-title">⏱️ Métricas de Tiempo</div>
+              <div class="card-body">
+                <div class="list-item"><span class="list-dot">▸</span><span><span class="kw4">Delay promedio</span>: tiempo en cola</span></div>
+                <div class="list-item"><span class="list-dot">▸</span><span><span class="kw4">Connection time</span>: duración de sesión</span></div>
+                <div class="list-item"><span class="list-dot">▸</span><span><span class="kw4">Bounce time</span>: cuánto tarda en rebotar</span></div>
+              </div>
+            </div>
+            <div class="card card-accent5">
+              <div class="card-title">🚨 Métricas de Error</div>
+              <div class="card-body">
+                <div class="list-item"><span class="list-dot">▸</span><span><span class="kw5">Tasa de rebote</span>: 4xx + 5xx / total</span></div>
+                <div class="list-item"><span class="list-dot">▸</span><span><span class="kw5">Rechazos SPF/DKIM</span>: fallos de autenticación</span></div>
+                <div class="list-item"><span class="list-dot">▸</span><span><span class="kw5">Conexiones rechazadas</span>: IPs bloqueadas</span></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ══════════════════════════════════════════════ -->
+      <!-- SLIDE 13 — CÓDIGOS DE ERROR SMTP -->
+      <!-- ══════════════════════════════════════════════ -->
+      <div class="slide" id="slide-13">
+        <div class="slide-bg-decoration"></div>
+        <div class="slide-inner">
+          <div class="slide-header">
+            <div class="slide-num">13 / 25 — MONITOREO SMTP</div>
+            <h2 class="slide-title">Análisis de Códigos de Error SMTP</h2>
+            <p class="slide-desc">Interpretación de respuestas 4xx (temporales) y 5xx (permanentes)</p>
+          </div>
+          <div class="cards cards-2">
+            <div class="card card-accent4">
+              <div class="card-title" style="font-size:15px">⚠️ Errores <span class="kw4">4xx</span> — Temporales</div>
+              <div class="card-body">El servidor <span class="kw4">no puede procesar ahora</span> pero puede reintentarse. El MTA encolará y reintentará.</div>
+              <table class="data-table" style="margin-top:12px;font-size:11px">
+                <thead><tr><th>Código</th><th>Significado</th></tr></thead>
+                <tbody>
+                  <tr><td><span class="kw4">421</span></td><td>Servicio no disponible, conexión cerrada</td></tr>
+                  <tr><td><span class="kw4">450</span></td><td>Buzón no disponible (ocupado)</td></tr>
+                  <tr><td><span class="kw4">451</span></td><td>Error local en procesamiento</td></tr>
+                  <tr><td><span class="kw4">452</span></td><td>Acción abortada: disco lleno</td></tr>
+                  <tr><td><span class="kw4">454</span></td><td>TLS no disponible temporalmente</td></tr>
+                </tbody>
+              </table>
+            </div>
+            <div class="card card-accent5">
+              <div class="card-title" style="font-size:15px">🚫 Errores <span class="kw5">5xx</span> — Permanentes</div>
+              <div class="card-body">El servidor <span class="kw5">rechaza definitivamente</span>. No se debe reintentar. Se genera NDR al remitente.</div>
+              <table class="data-table" style="margin-top:12px;font-size:11px">
+                <thead><tr><th>Código</th><th>Significado</th></tr></thead>
+                <tbody>
+                  <tr><td><span class="kw5">500</span></td><td>Error de sintaxis en comando</td></tr>
+                  <tr><td><span class="kw5">501</span></td><td>Error en parámetros del comando</td></tr>
+                  <tr><td><span class="kw5">503</span></td><td>Secuencia de comandos incorrecta</td></tr>
+                  <tr><td><span class="kw5">550</span></td><td>Buzón no disponible / usuario inexistente</td></tr>
+                  <tr><td><span class="kw5">554</span></td><td>Transacción fallida (spam / política)</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+          <div class="info-box mt-16">
+            <div class="info-box-title">📈 Monitoreo de errores con alertas</div>
+            <div class="info-box-body">
+              Configurar alertas cuando <span class="kw5">errores 5xx superen el 5%</span> del total de transacciones. Los <span class="kw4">errores 4xx persistentes</span> en una IP específica indican posible blacklist o fallo de servidor destino. Herramientas: <span class="kw3">Prometheus + Postfix exporter</span>, <span class="kw">pflogsumm</span> para reportes diarios.
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ══════════════════════════════════════════════ -->
+      <!-- SLIDE 14 — DETECCIÓN DE ANOMALÍAS SMTP -->
+      <!-- ══════════════════════════════════════════════ -->
+      <div class="slide" id="slide-14">
+        <div class="slide-bg-decoration"></div>
+        <div class="slide-inner">
+          <div class="slide-header">
+            <div class="slide-num">14 / 25 — MONITOREO SMTP</div>
+            <h2 class="slide-title">Detección de Anomalías en SMTP</h2>
+            <p class="slide-desc">Patrones sospechosos y técnicas de detección en el servidor de correo</p>
+          </div>
+          <div class="cards cards-2">
+            <div class="card card-accent5">
+              <div class="card-title">🚨 Señales de Alerta</div>
+              <div class="card-body">
+                <div class="list-item"><span class="list-dot">▸</span><span><span class="kw5">Volumen inusual</span>: picos repentinos de mensajes salientes (spam, botnet)</span></div>
+                <div class="list-item"><span class="list-dot">▸</span><span><span class="kw5">Conexiones masivas</span> desde una sola IP en ventana corta de tiempo</span></div>
+                <div class="list-item"><span class="list-dot">▸</span><span><span class="kw5">Alta tasa de RCPT TO inválidos</span>: enumeración de buzones (VRFY/harvest)</span></div>
+                <div class="list-item"><span class="list-dot">▸</span><span><span class="kw5">EHLO con dominios falsos</span>: spoofing o configuración incorrecta</span></div>
+                <div class="list-item"><span class="list-dot">▸</span><span><span class="kw5">Cola deferred creciente</span>: destinos bloqueando o servicio degradado</span></div>
+              </div>
+            </div>
+            <div class="card card-accent3">
+              <div class="card-title">✅ Técnicas de Detección</div>
+              <div class="card-body">
+                <div class="list-item"><span class="list-dot">▸</span><span><span class="kw3">Rate limiting</span>: limitar conexiones/minuto por IP con Postfix policyd</span></div>
+                <div class="list-item"><span class="list-dot">▸</span><span><span class="kw3">RBL/DNSBL</span>: verificar IPs contra listas negras en tiempo real (SpamHaus)</span></div>
+                <div class="list-item"><span class="list-dot">▸</span><span><span class="kw3">Fail2ban</span>: banear IPs con múltiples fallos de autenticación</span></div>
+                <div class="list-item"><span class="list-dot">▸</span><span><span class="kw3">Análisis estadístico</span>: baseline de volumen y alertas por desviación</span></div>
+                <div class="list-item"><span class="list-dot">▸</span><span><span class="kw3">Correlación con Syslog</span>: cruzar logs SMTP con logs del firewall</span></div>
+              </div>
+            </div>
+          </div>
+          <div class="code-block mt-16">
+<span class="code-comment"># Regla Fail2ban para Postfix — /etc/fail2ban/jail.local</span>
+[postfix]
+enabled  = true
+port     = <span class="code-yellow">smtp,ssmtp,submission</span>
+filter   = postfix
+logpath  = <span class="code-green">/var/log/mail.log</span>
+maxretry = <span class="code-yellow">5</span>
+bantime  = <span class="code-yellow">3600</span>        <span class="code-comment"># 1 hora de ban</span>
+findtime = <span class="code-yellow">600</span>         <span class="code-comment"># ventana de 10 minutos</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- ══════════════════════════════════════════════ -->
+      <!-- SLIDE 15 — DEFINICIÓN SYSLOG -->
+      <!-- ══════════════════════════════════════════════ -->
+      <div class="slide" id="slide-15">
+        <div class="slide-bg-decoration"></div>
+        <div class="slide-inner">
+          <div class="slide-header">
+            <div class="slide-num">15 / 25 — SYSLOG</div>
+            <h2 class="slide-title">Definición de Syslog</h2>
+            <p class="slide-desc">El protocolo estándar para el envío de mensajes de registro en redes</p>
+          </div>
+          <div class="card card-accent" style="margin-bottom:16px">
+            <div class="card-title" style="font-size:16px">🗒️ ¿Qué es <span class="kw">Syslog</span>?</div>
+            <div class="card-body" style="font-size:13px;line-height:1.7">
+              <span class="kw">Syslog</span> es un estándar para el envío de mensajes de registro (<em>log messages</em>) en redes IP. Definido originalmente por Eric Allman para sendmail en los años 80, fue estandarizado por la IETF como <span class="kw">RFC 3164</span> (2001) y luego mejorado en <span class="kw">RFC 5424</span> (2009). Permite que dispositivos de red, servidores y aplicaciones envíen mensajes de eventos a un <span class="kw">servidor central de logs</span>.
+            </div>
+          </div>
+          <div class="cards cards-3">
+            <div class="card card-accent">
+              <span class="card-icon">🌐</span>
+              <div class="card-title">Protocolo de transporte</div>
+              <div class="card-body"><span class="kw">UDP 514</span> por defecto (sin confiabilidad), también <span class="kw">TCP 514</span> y <span class="kw">TLS 6514</span> para seguridad.</div>
+            </div>
+            <div class="card card-accent2">
+              <span class="card-icon">🏗️</span>
+              <div class="card-title">Arquitectura</div>
+              <div class="card-body">Modelo <span class="kw2">cliente-servidor</span>. El cliente (originator) envía, el servidor (collector) recibe y almacena.</div>
+            </div>
+            <div class="card card-accent3">
+              <span class="card-icon">💻</span>
+              <div class="card-title">Implementaciones</div>
+              <div class="card-body"><span class="kw3">rsyslog</span> (Linux moderno), <span class="kw3">syslog-ng</span> (enterprise), <span class="kw3">systemd-journald</span> con forwarding.</div>
+            </div>
+          </div>
+          <div class="info-box mt-16">
+            <div class="info-box-title">📡 Casos de uso principales</div>
+            <div class="info-box-body">
+              <span class="kw">Routers y switches Cisco/Juniper</span> · <span class="kw2">Firewalls y IDS/IPS</span> · <span class="kw3">Servidores Linux/Unix</span> · <span class="kw4">Servidores SMTP</span> · <span class="kw">Dispositivos IoT y embebidos</span> · <span class="kw2">Servidores de bases de datos</span>. Prácticamente cualquier dispositivo de red puede enviar logs via Syslog.
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ══════════════════════════════════════════════ -->
+      <!-- SLIDE 16 — ARQUITECTURA SYSLOG -->
+      <!-- ══════════════════════════════════════════════ -->
+      <div class="slide" id="slide-16">
+        <div class="slide-bg-decoration"></div>
+        <div class="slide-inner">
+          <div class="slide-header">
+            <div class="slide-num">16 / 25 — SYSLOG</div>
+            <h2 class="slide-title">Arquitectura Cliente-Servidor Syslog</h2>
+            <p class="slide-desc">Componentes y roles en una infraestructura Syslog</p>
+          </div>
+          <div class="arch-diagram">
+            <div class="arch-row" style="flex-wrap:wrap;gap:8px">
+              <div class="arch-box" style="min-width:100px;font-size:11px">🔥 Firewall<br><small>syslog originator</small></div>
+              <div class="arch-box" style="min-width:100px;font-size:11px">🌐 Router<br><small>syslog originator</small></div>
+              <div class="arch-box" style="min-width:100px;font-size:11px">🖥️ Servidor<br><small>syslog originator</small></div>
+              <div class="arch-box" style="min-width:100px;font-size:11px">📧 SMTP srv<br><small>syslog originator</small></div>
+              <div class="arch-box" style="min-width:100px;font-size:11px">📡 IDS/IPS<br><small>syslog originator</small></div>
+            </div>
+            <div style="font-family:var(--font-mono);font-size:10px;color:var(--text-muted)">↓ UDP/514 · TCP/514 · TLS/6514 ↓</div>
+            <div class="arch-row">
+              <div class="arch-box secondary" style="min-width:200px;padding:16px">
+                🔀 <strong>Syslog Relay</strong><br>
+                <span style="font-size:10px">Colector intermedio / concentrador<br>Filtra, enriquece y reenvía</span>
+              </div>
+            </div>
+            <div style="font-family:var(--font-mono);font-size:10px;color:var(--text-muted)">↓ Centralización</div>
+            <div class="arch-row">
+              <div class="arch-box primary" style="min-width:220px;padding:16px">
+                🗄️ <strong>Syslog Collector (Servidor)</strong><br>
+                <span style="font-size:10px">rsyslog · syslog-ng · Graylog · SIEM</span>
+              </div>
+            </div>
+            <div class="arch-row">
+              <div class="arch-box tertiary" style="min-width:120px;font-size:11px">📊 Dashboard<br>Grafana</div>
+              <div class="arch-line">↔</div>
+              <div class="arch-box warning" style="min-width:120px;font-size:11px">🔍 Análisis<br>Elasticsearch</div>
+              <div class="arch-line">↔</div>
+              <div class="arch-box" style="min-width:120px;font-size:11px">🚨 Alertas<br>PagerDuty</div>
+            </div>
+          </div>
+          <div class="cards cards-3 mt-12">
+            <div class="card card-accent"><div class="card-title">Originator</div><div class="card-body">Genera el mensaje de log. Cualquier dispositivo o aplicación.</div></div>
+            <div class="card card-accent2"><div class="card-title">Relay</div><div class="card-body">Recibe y reenvía mensajes. Puede filtrar o agregar campos.</div></div>
+            <div class="card card-accent3"><div class="card-title">Collector</div><div class="card-body">Destino final. Almacena, indexa y procesa los mensajes.</div></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ══════════════════════════════════════════════ -->
+      <!-- SLIDE 17 — FORMATO DE MENSAJES -->
+      <!-- ══════════════════════════════════════════════ -->
+      <div class="slide" id="slide-17">
+        <div class="slide-bg-decoration"></div>
+        <div class="slide-inner">
+          <div class="slide-header">
+            <div class="slide-num">17 / 25 — SYSLOG</div>
+            <h2 class="slide-title">Formato de Mensajes Syslog</h2>
+            <p class="slide-desc">Estructura interna: PRI, Facility, Severity y cuerpo del mensaje</p>
+          </div>
+          <div class="code-block" style="margin-bottom:16px">
+<span class="code-comment">═══ Anatomía de un mensaje Syslog (RFC 3164) ═══════════════</span>
+<span class="code-purple">&lt;PRI&gt;</span> <span class="code-yellow">TIMESTAMP</span> <span class="code-green">HOSTNAME</span> <span class="code-blue">APP-NAME[PID]</span>: <span class="code-comment">MSG</span>
+
+<span class="code-purple">&lt;34&gt;</span><span class="code-yellow">Apr 22 10:14:01</span> <span class="code-green">mail.udabol.edu</span> <span class="code-yellow">postfix/smtpd</span>[1234]: connect from [192.168.1.50]
+
+<span class="code-comment">═══ RFC 5424 (formato extendido) ═══════════════════════════</span>
+<span class="code-purple">&lt;PRI&gt;</span><span class="code-comment">VERSION</span> <span class="code-yellow">TIMESTAMP</span> <span class="code-green">HOSTNAME</span> <span class="code-yellow">APP-NAME</span> <span class="code-comment">PROCID MSGID</span> [STRUCTURED-DATA] MSG
+<span class="code-purple">&lt;34&gt;</span>1 <span class="code-yellow">2026-04-22T10:14:01.003Z</span> <span class="code-green">mail.udabol.edu</span> <span class="code-yellow">postfix</span> 1234 ID47 [exampleSDID@32473 iut="3" eventSource="mail"] Mensaje
+          </div>
+          <div class="cards cards-2">
+            <div class="card card-accent">
+              <div class="card-title">🔢 Cálculo del campo <span class="kw">PRI</span></div>
+              <div class="card-body">
+                <code style="font-family:var(--font-mono);font-size:13px;color:var(--accent)">PRI = (Facility × 8) + Severity</code><br><br>
+                Ejemplo: <span class="kw">mail.crit</span><br>
+                Facility mail = <span class="kw">2</span>, Severity crit = <span class="kw">2</span><br>
+                PRI = (2 × 8) + 2 = <span class="kw">18</span> → <code style="color:var(--accent)">&lt;18&gt;</code>
+              </div>
+            </div>
+            <div class="card card-accent2">
+              <div class="card-title">📋 Campos principales</div>
+              <div class="card-body">
+                <div class="list-item"><span class="list-dot">▸</span><span><span class="kw2">TIMESTAMP</span>: fecha/hora del evento (local o UTC)</span></div>
+                <div class="list-item"><span class="list-dot">▸</span><span><span class="kw2">HOSTNAME</span>: dispositivo que origina el mensaje</span></div>
+                <div class="list-item"><span class="list-dot">▸</span><span><span class="kw2">APP-NAME</span>: proceso o aplicación generadora</span></div>
+                <div class="list-item"><span class="list-dot">▸</span><span><span class="kw2">MSGID</span>: identificador del tipo de mensaje (RFC 5424)</span></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ══════════════════════════════════════════════ -->
+      <!-- SLIDE 18 — NIVELES DE SEVERIDAD -->
+      <!-- ══════════════════════════════════════════════ -->
+      <div class="slide" id="slide-18">
+        <div class="slide-bg-decoration"></div>
+        <div class="slide-inner">
+          <div class="slide-header">
+            <div class="slide-num">18 / 25 — SYSLOG</div>
+            <h2 class="slide-title">Niveles de Severidad Syslog</h2>
+            <p class="slide-desc">8 niveles de prioridad que definen la urgencia de cada evento</p>
+          </div>
+          <div class="sev-row"><div class="sev-num" style="color:#ff4444">0</div><div class="sev-name" style="color:#ff4444">EMERG</div><div class="sev-desc">Sistema inutilizable. Emergencia crítica que requiere acción inmediata.</div><span class="badge badge-red" style="margin-left:auto">CRÍTICO</span></div>
+          <div class="sev-row"><div class="sev-num" style="color:#ff6644">1</div><div class="sev-name" style="color:#ff6644">ALERT</div><div class="sev-desc">Se debe tomar acción de inmediato. Ej: pérdida de base de datos primaria.</div><span class="badge badge-red" style="margin-left:auto">CRÍTICO</span></div>
+          <div class="sev-row"><div class="sev-num" style="color:#ff8844">2</div><div class="sev-name" style="color:#ff8844">CRIT</div><div class="sev-desc">Condiciones críticas. Ej: fallo de hardware, imposibilidad de conexión SMTP.</div><span class="badge badge-red" style="margin-left:auto">CRÍTICO</span></div>
+          <div class="sev-row"><div class="sev-num" style="color:#ffaa22">3</div><div class="sev-name" style="color:#ffaa22">ERROR</div><div class="sev-desc">Condiciones de error. Ej: fallo al entregar correo, rechazo SMTP 5xx.</div><span class="badge badge-yellow" style="margin-left:auto">ALERTA</span></div>
+          <div class="sev-row"><div class="sev-num" style="color:#f59e0b">4</div><div class="sev-name" style="color:#f59e0b">WARNING</div><div class="sev-desc">Advertencias. Ej: cola de correo grande, disco casi lleno.</div><span class="badge badge-yellow" style="margin-left:auto">ALERTA</span></div>
+          <div class="sev-row"><div class="sev-num" style="color:#3b82f6">5</div><div class="sev-name" style="color:#3b82f6">NOTICE</div><div class="sev-desc">Condición normal pero significativa. Ej: reinicio de servicio, inicio de sesión.</div><span class="badge badge-blue" style="margin-left:auto">INFO</span></div>
+          <div class="sev-row"><div class="sev-num" style="color:#10b981">6</div><div class="sev-name" style="color:#10b981">INFO</div><div class="sev-desc">Mensajes informativos. Ej: correo entregado exitosamente, conexión SMTP.</div><span class="badge badge-green" style="margin-left:auto">INFO</span></div>
+          <div class="sev-row"><div class="sev-num" style="color:var(--text-muted)">7</div><div class="sev-name" style="color:var(--text-muted)">DEBUG</div><div class="sev-desc">Información de depuración detallada. Solo en desarrollo/troubleshooting.</div><span class="badge" style="margin-left:auto;border-color:var(--border);color:var(--text-muted)">DEBUG</span></div>
+        </div>
+      </div>
+
+      <!-- ══════════════════════════════════════════════ -->
+      <!-- SLIDE 19 — FACILITY Y ESTÁNDARES -->
+      <!-- ══════════════════════════════════════════════ -->
+      <div class="slide" id="slide-19">
+        <div class="slide-bg-decoration"></div>
+        <div class="slide-inner">
+          <div class="slide-header">
+            <div class="slide-num">19 / 25 — SYSLOG</div>
+            <h2 class="slide-title">Facility Codes y Estándares RFC</h2>
+            <p class="slide-desc">Clasificación por subsistema y comparativa RFC 3164 vs RFC 5424</p>
+          </div>
+          <div class="compare-grid">
+            <div>
+              <p style="font-family:var(--font-mono);font-size:11px;color:var(--text-muted);margin-bottom:12px">FACILITY CODES PRINCIPALES</p>
+              <table class="data-table">
+                <thead><tr><th>Código</th><th>Facility</th><th>Uso</th></tr></thead>
+                <tbody>
+                  <tr><td>0</td><td>kern</td><td>Mensajes del kernel</td></tr>
+                  <tr><td>1</td><td>user</td><td>Nivel de usuario</td></tr>
+                  <tr><td><span class="kw">2</span></td><td><span class="kw">mail</span></td><td>Sistema de correo (SMTP)</td></tr>
+                  <tr><td>3</td><td>daemon</td><td>Daemons del sistema</td></tr>
+                  <tr><td>4</td><td>auth</td><td>Autenticación/seguridad</td></tr>
+                  <tr><td>5</td><td>syslog</td><td>Mensajes internos syslog</td></tr>
+                  <tr><td>16–23</td><td><span class="kw3">local0–7</span></td><td>Uso personalizado</td></tr>
+                </tbody>
+              </table>
+            </div>
+            <div>
+              <div class="compare-grid" style="grid-template-columns:1fr;gap:12px">
+                <div class="compare-col">
+                  <div class="compare-header" style="background:rgba(0,212,255,0.08);color:var(--accent)">RFC 3164 — BSD Syslog (2001)</div>
+                  <div class="compare-body" style="font-family:var(--font-mono);font-size:11px;color:var(--text-dim)">
+                    <div class="list-item"><span class="list-dot">▸</span><span>Timestamp sin zona horaria (local)</span></div>
+                    <div class="list-item"><span class="list-dot">▸</span><span>Longitud máxima: 1024 bytes</span></div>
+                    <div class="list-item"><span class="list-dot">▸</span><span>Sin soporte para datos estructurados</span></div>
+                    <div class="list-item"><span class="list-dot">▸</span><span>Formato: <code>&lt;PRI&gt;TIMESTAMP HOST MSG</code></span></div>
+                  </div>
+                </div>
+                <div class="compare-col">
+                  <div class="compare-header" style="background:rgba(124,58,237,0.08);color:#a78bfa">RFC 5424 — Syslog Protocol (2009)</div>
+                  <div class="compare-body" style="font-family:var(--font-mono);font-size:11px;color:var(--text-dim)">
+                    <div class="list-item"><span class="list-dot">▸</span><span>Timestamp <span class="kw2">RFC 3339</span> con zona horaria UTC</span></div>
+                    <div class="list-item"><span class="list-dot">▸</span><span>Sin límite fijo de longitud</span></div>
+                    <div class="list-item"><span class="list-dot">▸</span><span><span class="kw2">Datos estructurados</span> [SD-ID key=value]</span></div>
+                    <div class="list-item"><span class="list-dot">▸</span><span>Campo <span class="kw2">MSGID</span> para clasificación</span></div>
+                    <div class="list-item"><span class="list-dot">▸</span><span>Soporte <span class="kw2">Unicode UTF-8</span></span></div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ══════════════════════════════════════════════ -->
+      <!-- SLIDE 20 — MONITOREO CON SYSLOG -->
+      <!-- ══════════════════════════════════════════════ -->
+      <div class="slide" id="slide-20">
+        <div class="slide-bg-decoration"></div>
+        <div class="slide-inner">
+          <div class="slide-header">
+            <div class="slide-num">20 / 25 — MONITOREO SYSLOG</div>
+            <h2 class="slide-title">Monitoreo y Centralización con Syslog</h2>
+            <p class="slide-desc">Técnicas avanzadas de recolección, filtrado y análisis de logs</p>
+          </div>
+          <div class="cards cards-2">
+            <div class="card card-accent">
+              <div class="card-title">🗄️ Centralización de Logs</div>
+              <div class="card-body">
+                <div class="list-item"><span class="list-dot">▸</span><span>Todos los dispositivos envían a un <span class="kw">servidor central</span> (single pane of glass)</span></div>
+                <div class="list-item"><span class="list-dot">▸</span><span><span class="kw">Correlación temporal</span> posible: todos usan NTP para sincronía</span></div>
+                <div class="list-item"><span class="list-dot">▸</span><span><span class="kw">Retención configurable</span>: 90 días típico, 1 año para compliance</span></div>
+                <div class="list-item"><span class="list-dot">▸</span><span>Stack <span class="kw">ELK</span>: Elasticsearch + Logstash + Kibana</span></div>
+              </div>
+            </div>
+            <div class="card card-accent3">
+              <div class="card-title">🔍 Correlación de Eventos</div>
+              <div class="card-body">
+                <div class="list-item"><span class="list-dot">▸</span><span>Relacionar logs de <span class="kw3">múltiples fuentes</span> en ventanas de tiempo</span></div>
+                <div class="list-item"><span class="list-dot">▸</span><span><span class="kw3">Reglas SIEM</span>: si firewall bloquea + SMTP falla → alerta</span></div>
+                <div class="list-item"><span class="list-dot">▸</span><span>Detección de <span class="kw3">patrones complejos</span> imposibles de ver en silos</span></div>
+                <div class="list-item"><span class="list-dot">▸</span><span>Herramientas: <span class="kw3">Splunk, Graylog, OSSIM</span></span></div>
+              </div>
+            </div>
+          </div>
+          <div class="code-block mt-16">
+<span class="code-comment"># rsyslog — Configuración de servidor central + filtros</span>
+<span class="code-green">module(load="imudp")</span>   <span class="code-comment"># escucha UDP</span>
+<span class="code-green">module(load="imtcp")</span>   <span class="code-comment"># escucha TCP</span>
+input(type="imudp" port=<span class="code-yellow">"514"</span>)
+input(type="imtcp" port=<span class="code-yellow">"514"</span>)
+
+<span class="code-comment"># Guardar logs de mail en archivo dedicado</span>
+<span class="code-purple">if</span> $syslogfacility-text == <span class="code-yellow">"mail"</span> <span class="code-purple">then</span> {
+    action(type="omfile" file=<span class="code-yellow">"/var/log/central/mail.log"</span>)
+    <span class="code-purple">stop</span>
+}
+<span class="code-comment"># Logs críticos → alerta inmediata</span>
+<span class="code-purple">if</span> $syslogseverity &lt;= <span class="code-yellow">2</span> <span class="code-purple">then</span> action(type="omfwd" target=<span class="code-yellow">"siem.empresa.com"</span>)
+          </div>
+        </div>
+      </div>
+
+      <!-- ══════════════════════════════════════════════ -->
+      <!-- SLIDE 21 — DETECCIÓN DE INCIDENTES -->
+      <!-- ══════════════════════════════════════════════ -->
+      <div class="slide" id="slide-21">
+        <div class="slide-bg-decoration"></div>
+        <div class="slide-inner">
+          <div class="slide-header">
+            <div class="slide-num">21 / 25 — MONITOREO SYSLOG</div>
+            <h2 class="slide-title">Detección de Incidentes con Syslog</h2>
+            <p class="slide-desc">Identificación de ataques y fallos mediante análisis de logs centralizados</p>
+          </div>
+          <div class="cards cards-2">
+            <div class="card card-accent5">
+              <div class="card-title">🚨 Indicadores de Compromiso (IoC)</div>
+              <div class="card-body">
+                <div class="list-item"><span class="list-dot">▸</span><span>Múltiples <span class="kw5">failed password</span> desde misma IP (brute force)</span></div>
+                <div class="list-item"><span class="list-dot">▸</span><span><span class="kw5">sudo</span> por usuario no autorizado en horario inusual</span></div>
+                <div class="list-item"><span class="list-dot">▸</span><span>Conexiones a <span class="kw5">puertos atípicos</span> en logs de firewall</span></div>
+                <div class="list-item"><span class="list-dot">▸</span><span><span class="kw5">Modificación de archivos</span> críticos detectada por auditd</span></div>
+                <div class="list-item"><span class="list-dot">▸</span><span>Reinicio de servicios <span class="kw5">fuera de ventana</span> de mantenimiento</span></div>
+              </div>
+            </div>
+            <div class="card card-accent4">
+              <div class="card-title">📊 Análisis de Baseline</div>
+              <div class="card-body">
+                <div class="list-item"><span class="list-dot">▸</span><span>Establecer <span class="kw4">comportamiento normal</span>: volumen de logs/hora</span></div>
+                <div class="list-item"><span class="list-dot">▸</span><span>Alertar cuando hay <span class="kw4">desviación estadística</span> (±3σ)</span></div>
+                <div class="list-item"><span class="list-dot">▸</span><span><span class="kw4">Anomaly detection</span> con machine learning en SIEM</span></div>
+                <div class="list-item"><span class="list-dot">▸</span><span><span class="kw4">Correlación temporal</span>: eventos en ventana de 5 minutos</span></div>
+              </div>
+            </div>
+          </div>
+          <div class="timeline mt-16">
+            <div class="tl-item">
+              <div class="tl-dot"></div>
+              <div class="tl-title">Detección</div>
+              <div class="tl-body">Reglas SIEM disparan alerta basada en patrones de logs Syslog</div>
+            </div>
+            <div class="tl-item">
+              <div class="tl-dot d2"></div>
+              <div class="tl-title">Triaje</div>
+              <div class="tl-body">El analista revisa logs correlacionados para confirmar incidente</div>
+            </div>
+            <div class="tl-item">
+              <div class="tl-dot d3"></div>
+              <div class="tl-title">Contención</div>
+              <div class="tl-body">Bloqueo de IP, aislamiento de host, revocación de credenciales</div>
+            </div>
+            <div class="tl-item">
+              <div class="tl-dot d4"></div>
+              <div class="tl-title">Erradicación</div>
+              <div class="tl-body">Eliminación de malware, parches, corrección de configuración</div>
+            </div>
+            <div class="tl-item">
+              <div class="tl-dot d5"></div>
+              <div class="tl-title">Recuperación y lecciones</div>
+              <div class="tl-body">Restauración del servicio y mejora de reglas de detección</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ══════════════════════════════════════════════ -->
+      <!-- SLIDE 22 — CORRELACIÓN SMTP + SYSLOG -->
+      <!-- ══════════════════════════════════════════════ -->
+      <div class="slide" id="slide-22">
+        <div class="slide-bg-decoration"></div>
+        <div class="slide-inner">
+          <div class="slide-header">
+            <div class="slide-num">22 / 25 — CORRELACIÓN</div>
+            <h2 class="slide-title">Integración SMTP + Syslog</h2>
+            <p class="slide-desc">Combinando logs de correo con logs del sistema para visibilidad completa</p>
+          </div>
+          <div class="arch-diagram">
+            <div class="arch-row">
+              <div class="arch-box primary" style="min-width:160px">
+                📧 <strong>Logs SMTP</strong><br>
+                <span style="font-size:10px">/var/log/mail.log<br>postfix, exim, sendmail</span>
+              </div>
+              <div class="arch-line">+</div>
+              <div class="arch-box secondary" style="min-width:160px">
+                📋 <strong>Logs Syslog</strong><br>
+                <span style="font-size:10px">auth, kernel, daemon<br>firewall, IDS, OS</span>
+              </div>
+              <div class="arch-line">→</div>
+              <div class="arch-box tertiary" style="min-width:160px">
+                🔗 <strong>Correlación SIEM</strong><br>
+                <span style="font-size:10px">Ventana temporal<br>Reglas de correlación</span>
+              </div>
+            </div>
+          </div>
+          <div class="divider"></div>
+          <div class="cards cards-2">
+            <div class="card card-accent">
+              <div class="card-title">🔗 Ejemplo de Correlación</div>
+              <div class="card-body" style="font-family:var(--font-mono);font-size:11px;line-height:1.8">
+                <span style="color:var(--accent4)">10:14:01</span> <span class="kw3">firewall</span>: ACCEPT TCP 5.5.5.5:49832→:25<br>
+                <span style="color:var(--accent4)">10:14:02</span> <span class="kw">postfix</span>: connect from unknown[5.5.5.5]<br>
+                <span style="color:var(--accent4)">10:14:03</span> <span class="kw">postfix</span>: AUTH failed: invalid credentials<br>
+                <span style="color:var(--accent4)">10:14:03</span> <span class="kw">auth</span>: pam_unix: authentication failure<br>
+                <span style="color:var(--accent4)">10:14:04</span> <span class="kw">postfix</span>: AUTH failed: invalid credentials<br>
+                <span style="color:var(--accent4)">10:14:05</span> <span class="kw5">ALERTA</span>: Brute force SMTP desde 5.5.5.5
+              </div>
+            </div>
+            <div class="card card-accent5">
+              <div class="card-title">⚡ Detección de Ataques por Correlación</div>
+              <div class="card-body">
+                <div class="list-item"><span class="list-dot">▸</span><span><span class="kw5">Brute force</span>: múltiples AUTH SMTP fail + auth syslog en ventana</span></div>
+                <div class="list-item"><span class="list-dot">▸</span><span><span class="kw5">Spam masivo</span>: pico SMTP outbound + firewall permite tráfico inusual</span></div>
+                <div class="list-item"><span class="list-dot">▸</span><span><span class="kw5">Data exfiltration</span>: emails a dominio externo nuevo + proceso desconocido</span></div>
+                <div class="list-item"><span class="list-dot">▸</span><span><span class="kw5">Open relay abuse</span>: tráfico SMTP from IP externa + sin autenticación</span></div>
+              </div>
+            </div>
+          </div>
+          <div class="info-box mt-12">
+            <div class="info-box-title">🛠️ Regla SIEM de correlación SMTP + Auth</div>
+            <div class="info-box-body">
+              <code style="font-family:var(--font-mono);font-size:11px;color:var(--accent3)">IF (mail.log CONTAINS "AUTH failed" COUNT > 5 IN 60s FROM same_ip) AND (syslog.auth CONTAINS "authentication failure" FROM same_ip) THEN ALERT "SMTP Brute Force" SEVERITY=HIGH</code>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ══════════════════════════════════════════════ -->
+      <!-- SLIDE 23 — DETECCIÓN DE ATAQUES -->
+      <!-- ══════════════════════════════════════════════ -->
+      <div class="slide" id="slide-23">
+        <div class="slide-bg-decoration"></div>
+        <div class="slide-inner">
+          <div class="slide-header">
+            <div class="slide-num">23 / 25 — CORRELACIÓN</div>
+            <h2 class="slide-title">Detección de Ataques mediante Correlación</h2>
+            <p class="slide-desc">Escenarios de ataque detectables cruzando SMTP logs y Syslog</p>
+          </div>
+          <div class="cards cards-2">
+            <div class="card card-accent5">
+              <span class="card-icon">🤖</span>
+              <div class="card-title">Botnet de Spam</div>
+              <div class="card-body">
+                <span class="kw5">Señales</span>: Volumen SMTP outbound multiplica ×10 en minutos, IPs destino todas nuevas, asuntos de correo generados aleatoriamente.<br><br>
+                <span class="kw3">Syslog</span>: Proceso desconocido en cron, conexiones salientes inusuales en netfilter logs.<br><br>
+                <span class="kw4">Acción</span>: Bloquear puerto 25 saliente excepto MTA autorizado.
+              </div>
+            </div>
+            <div class="card card-accent4">
+              <span class="card-icon">🎣</span>
+              <div class="card-title">Phishing interno</div>
+              <div class="card-body">
+                <span class="kw4">Señales</span>: Usuario interno envía correos con adjuntos maliciosos, dominio del remitente spoofeado, alta tasa de clics en URLs acortadas.<br><br>
+                <span class="kw3">Syslog</span>: Login desde IP geográficamente anómala + actividad SMTP inmediata.<br><br>
+                <span class="kw4">Acción</span>: Deshabilitar cuenta, alertar al receptor.
+              </div>
+            </div>
+            <div class="card card-accent2">
+              <span class="card-icon">🔍</span>
+              <div class="card-title">Exfiltración de datos</div>
+              <div class="card-body">
+                <span class="kw2">Señales</span>: Correos con adjuntos grandes a dominio externo personal, SMTP from proceso del sistema (no MUA).<br><br>
+                <span class="kw3">Syslog</span>: Acceso a archivos sensibles + apertura de socket SMTP por proceso no-mail.<br><br>
+                <span class="kw2">Acción</span>: DLP inspection, bloqueo de adjuntos > umbral.
+              </div>
+            </div>
+            <div class="card card-accent3">
+              <span class="card-icon">🛡️</span>
+              <div class="card-title">Respuesta automatizada</div>
+              <div class="card-body">
+                Con SOAR (<span class="kw3">Security Orchestration, Automation and Response</span>):<br><br>
+                <div class="list-item"><span class="list-dot">▸</span><span>Playbook automático al detectar brute force SMTP</span></div>
+                <div class="list-item"><span class="list-dot">▸</span><span>IP bloqueada en firewall vía API en segundos</span></div>
+                <div class="list-item"><span class="list-dot">▸</span><span>Ticket creado + notificación al equipo de seguridad</span></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ══════════════════════════════════════════════ -->
+      <!-- SLIDE 24 — CASO PRÁCTICO -->
+      <!-- ══════════════════════════════════════════════ -->
+      <div class="slide" id="slide-24">
+        <div class="slide-bg-decoration"></div>
+        <div class="slide-inner">
+          <div class="slide-header">
+            <div class="slide-num">24 / 25 — CASO PRÁCTICO</div>
+            <h2 class="slide-title">Caso Práctico: Respuesta a Incidente Real</h2>
+            <p class="slide-desc">Escenario: Servidor de correo universitario comprometido para envío de spam</p>
+          </div>
+          <div class="info-box" style="border-color:var(--accent4);margin-bottom:16px">
+            <div class="info-box-title" style="color:var(--accent4)">🎯 Contexto del Incidente</div>
+            <div class="info-box-body">Universidad UDABOL. El servidor de correo <code>mail.udabol.edu</code> comienza a enviar miles de correos spam. El dominio queda en blacklists. Usuarios reportan rebotes en sus correos legítimos.</div>
+          </div>
+          <div class="timeline">
+            <div class="tl-item">
+              <div class="tl-dot d4"></div>
+              <div class="tl-title">08:00 — Detección automática</div>
+              <div class="tl-body">SIEM dispara alerta: volumen SMTP saliente supera baseline por 2000%. Logs Syslog muestran proceso <code>perl</code> con conexiones TCP:25 masivas.</div>
+            </div>
+            <div class="tl-item">
+              <div class="tl-dot d5"></div>
+              <div class="tl-title">08:05 — Triaje</div>
+              <div class="tl-body">Analista correlaciona: <code>auth.log</code> muestra login SSH exitoso a las 03:47 desde IP en Rusia. A los 2 minutos, inicio de proceso <code>perl script.pl</code>.</div>
+            </div>
+            <div class="tl-item">
+              <div class="tl-dot d3"></div>
+              <div class="tl-title">08:12 — Contención</div>
+              <div class="tl-body">Puerto 25 bloqueado outbound vía firewall. Cuenta comprometida deshabilitada. Script <code>perl</code> terminado. IP rusa bloqueada en pf/iptables.</div>
+            </div>
+            <div class="tl-item">
+              <div class="tl-dot d2"></div>
+              <div class="tl-title">09:00 — Análisis forense</div>
+              <div class="tl-body">Logs Syslog revelan vector: contraseña débil en cuenta de mantenimiento. Script spam subido via SCP. 47,000 correos enviados en 25 minutos.</div>
+            </div>
+            <div class="tl-item">
+              <div class="tl-dot"></div>
+              <div class="tl-title">10:30 — Recuperación</div>
+              <div class="tl-body">Solicitud de eliminación de blacklists (SpamHaus, Barracuda). Política de contraseñas reforzada. MFA habilitado. Regla SIEM actualizada para detectar patrones similares.</div>
+            </div>
+          </div>
+          <div class="cards cards-3 mt-16">
+            <div class="metric"><div class="metric-value" style="color:var(--accent5)">47K</div><div class="metric-label">Correos spam</div></div>
+            <div class="metric"><div class="metric-value" style="color:var(--accent4)">25min</div><div class="metric-label">Tiempo ataque</div></div>
+            <div class="metric"><div class="metric-value" style="color:var(--accent3)">5min</div><div class="metric-label">Tiempo detección</div></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ══════════════════════════════════════════════ -->
+      <!-- SLIDE 25 — CONCLUSIONES -->
+      <!-- ══════════════════════════════════════════════ -->
+      <div class="slide" id="slide-25">
+        <div class="slide-bg-decoration"></div>
+        <div class="slide-inner">
+          <div class="slide-header">
+            <div class="slide-num">25 / 25 — CONCLUSIONES</div>
+            <h2 class="slide-title">Conclusiones y Referencias</h2>
+            <p class="slide-desc">Lecciones aprendidas y recursos para profundizar</p>
+          </div>
+          <div class="cards cards-2">
+            <div class="card card-accent3">
+              <span class="card-icon">✅</span>
+              <div class="card-title">Conclusiones clave</div>
+              <div class="card-body">
+                <div class="list-item"><span class="list-dot">▸</span><span>El <span class="kw3">monitoreo proactivo</span> reduce el tiempo de detección y contención de incidentes</span></div>
+                <div class="list-item"><span class="list-dot">▸</span><span><span class="kw3">SMTP</span> sin monitoreo es un vector de ataque vulnerable a spam, phishing y exfiltración</span></div>
+                <div class="list-item"><span class="list-dot">▸</span><span><span class="kw3">Syslog</span> centralizado es la base de cualquier estrategia de seguridad madura</span></div>
+                <div class="list-item"><span class="list-dot">▸</span><span>La <span class="kw3">correlación</span> entre logs SMTP y Syslog permite detectar ataques complejos que serían invisibles en silos</span></div>
+                <div class="list-item"><span class="list-dot">▸</span><span>Implementar <span class="kw3">SPF, DKIM, DMARC + TLS</span> reduce drásticamente el abuso del protocolo SMTP</span></div>
+              </div>
+            </div>
+            <div class="card card-accent2">
+              <span class="card-icon">🛠️</span>
+              <div class="card-title">Stack de herramientas recomendado</div>
+              <div class="card-body">
+                <div class="flex flex-wrap gap-8 mt-8">
+                  <span class="tag">Postfix/Exim</span>
+                  <span class="tag">rsyslog</span>
+                  <span class="tag">syslog-ng</span>
+                  <span class="tag">Elasticsearch</span>
+                  <span class="tag">Logstash</span>
+                  <span class="tag">Kibana (ELK)</span>
+                  <span class="tag">Graylog</span>
+                  <span class="tag">Splunk</span>
+                  <span class="tag">Fail2ban</span>
+                  <span class="tag">pflogsumm</span>
+                  <span class="tag">SpamAssassin</span>
+                  <span class="tag">OSSIM</span>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div class="divider"></div>
+          <div class="cards cards-2 mt-8">
+            <div class="card">
+              <div class="card-title">📚 Referencias Normativas</div>
+              <div class="card-body" style="line-height:2">
+                <span class="badge badge-blue">RFC 5321</span> Simple Mail Transfer Protocol (SMTP)<br>
+                <span class="badge badge-blue">RFC 5322</span> Internet Message Format<br>
+                <span class="badge badge-purple">RFC 5424</span> The Syslog Protocol<br>
+                <span class="badge badge-purple">RFC 3164</span> BSD Syslog Protocol<br>
+                <span class="badge badge-green">RFC 7208</span> SPF · <span class="badge badge-green">RFC 6376</span> DKIM
+              </div>
+            </div>
+            <div class="card" style="text-align:center;justify-content:center;align-items:center;display:flex;flex-direction:column;gap:8px">
+              <div style="font-size:36px">🎓</div>
+              <div style="font-size:14px;font-weight:700">Universidad de Aquino Bolivia</div>
+              <div style="font-family:var(--font-mono);font-size:11px;color:var(--text-muted)">Naomi Suarez Ortiz · Samuel Jimenez Condori</div>
+              <div style="font-family:var(--font-mono);font-size:11px;color:var(--text-dim)">Docente: Ing. Harold Eastman</div>
+              <div class="badge badge-blue" style="margin-top:8px">UDABOL · 2026</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+    </div><!-- /slider -->
+  </div><!-- /slider-wrapper -->
+
+  <div id="footer">
+    <div class="footer-info">
+      <span>Monitoreo de Red con SMTP y Syslog — UDABOL 2026</span>
+    </div>
+    <div class="footer-keys">
+      <span style="font-size:10px;color:var(--text-muted)">Navegar:</span>
+      <span class="key">←</span>
+      <span class="key">→</span>
+      <span style="font-size:10px;color:var(--text-muted);margin-left:8px">Scroll vertical interno disponible por diapositiva</span>
+    </div>
+  </div>
+</div><!-- /main -->
+
+<script>
+(function () {
+  const TOTAL = 25;
+  let current = 0;
+  let isAnimating = false;
+
+  const slider = document.getElementById('slider');
+  const slides = document.querySelectorAll('.slide');
+  const navList = document.getElementById('nav-list');
+  const progress = document.getElementById('progress');
+  const counter = document.getElementById('counter');
+  const topbarNum = document.getElementById('topbar-num');
+  const topbarTitle = document.getElementById('topbar-slide-title');
+  const btnPrev = document.getElementById('btn-prev');
+  const btnNext = document.getElementById('btn-next');
+
+  const slideTitles = [
+    'Portada',
+    'Monitoreo vs Observabilidad',
+    'Tipos de Monitoreo de Red',
+    'Métricas Clave de Red',
+    'Arquitectura de Monitoreo',
+    'Flujo de Datos y Centralización',
+    'Definición del Protocolo SMTP',
+    'Arquitectura del Sistema de Correo',
+    'Funcionamiento Técnico SMTP',
+    'Puertos SMTP y Seguridad',
+    'Vulnerabilidades en SMTP',
+    'Logs y Métricas del Servidor',
+    'Análisis de Códigos de Error',
+    'Detección de Anomalías SMTP',
+    'Definición de Syslog',
+    'Arquitectura Cliente-Servidor',
+    'Formato de Mensajes Syslog',
+    'Niveles de Severidad',
+    'Facility Codes y Estándares RFC',
+    'Monitoreo con Syslog',
+    'Detección de Incidentes',
+    'Integración SMTP + Syslog',
+    'Detección de Ataques',
+    'Caso Práctico',
+    'Conclusiones'
+  ];
+
+  const sectionMap = {
+    0: 'Portada',
+    1: 'Fundamentos',
+    4: 'Arquitectura',
+    6: 'SMTP',
+    11: 'Monitoreo SMTP',
+    14: 'Syslog',
+    19: 'Monitoreo Syslog',
+    21: 'Correlación',
+    23: 'Caso Práctico',
+    24: 'Conclusiones'
+  };
+
+  // Build sidebar nav
+  let currentSection = '';
+  slideTitles.forEach((title, i) => {
+    if (sectionMap[i]) {
+      currentSection = sectionMap[i];
+      const sec = document.createElement('div');
+      sec.className = 'nav-section';
+      sec.textContent = currentSection;
+      navList.appendChild(sec);
+    }
+    const item = document.createElement('div');
+    item.className = 'nav-item' + (i === 0 ? ' active' : '');
+    item.dataset.index = i;
+    item.innerHTML = `<span class="nav-num">${String(i + 1).padStart(2, '0')}</span><span class="nav-text">${title}</span>`;
+    item.addEventListener('click', () => goTo(i));
+    navList.appendChild(item);
+  });
+
+  function goTo(index, smooth = true) {
+    if (index < 0 || index >= TOTAL || isAnimating) return;
+    isAnimating = true;
+
+    // Remove active from current slide
+    slides[current].classList.remove('active');
+    document.querySelectorAll('.nav-item')[current]?.classList.remove('active');
+
+    current = index;
+
+    // Reset scroll of new slide
+    slides[current].scrollTop = 0;
+
+    // Update slider position
+    slider.style.transform = `translateX(-${current * 100}%)`;
+
+    // Activate new slide (delay for animation)
+    setTimeout(() => {
+      slides[current].classList.add('active');
+      isAnimating = false;
+    }, 80);
+
+    // Update nav item
+    const navItems = document.querySelectorAll('.nav-item');
+    navItems[current]?.classList.add('active');
+
+    // Scroll sidebar to active
+    const activeItem = navItems[current];
+    if (activeItem) {
+      activeItem.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    }
+
+    // Update UI
+    const pct = ((current) / (TOTAL - 1)) * 100;
+    progress.style.width = Math.max(4, pct) + '%';
+    counter.textContent = `${String(current + 1).padStart(2, '0')} / ${TOTAL}`;
+    topbarNum.textContent = String(current + 1).padStart(2, '0');
+    topbarTitle.textContent = slideTitles[current];
+
+    // Update button states
+    btnPrev.style.opacity = current === 0 ? '0.4' : '1';
+    btnNext.style.opacity = current === TOTAL - 1 ? '0.4' : '1';
+  }
+
+  btnPrev.addEventListener('click', () => goTo(current - 1));
+  btnNext.addEventListener('click', () => goTo(current + 1));
+
+  // Keyboard navigation
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowRight' || e.key === 'ArrowDown') {
+      e.preventDefault();
+      goTo(current + 1);
+    } else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      goTo(current - 1);
+    }
+  });
+
+  // Horizontal scroll on slide wrapper
+  let scrollTimeout;
+  const wrapper = document.getElementById('slider-wrapper');
+  wrapper.addEventListener('wheel', (e) => {
+    const slide = slides[current];
+    const canScrollDown = slide.scrollHeight > slide.clientHeight && slide.scrollTop < slide.scrollHeight - slide.clientHeight - 5;
+    const canScrollUp = slide.scrollTop > 5;
+
+    if (e.deltaY > 0 && canScrollDown) return; // let slide scroll
+    if (e.deltaY < 0 && canScrollUp) return;
+
+    e.preventDefault();
+    clearTimeout(scrollTimeout);
+    scrollTimeout = setTimeout(() => {
+      if (e.deltaY > 0 || e.deltaX > 0) goTo(current + 1);
+      else goTo(current - 1);
+    }, 50);
+  }, { passive: false });
+
+  // Touch swipe
+  let touchStartX = 0;
+  let touchStartY = 0;
+  wrapper.addEventListener('touchstart', (e) => {
+    touchStartX = e.touches[0].clientX;
+    touchStartY = e.touches[0].clientY;
+  });
+  wrapper.addEventListener('touchend', (e) => {
+    const dx = touchStartX - e.changedTouches[0].clientX;
+    const dy = touchStartY - e.changedTouches[0].clientY;
+    if (Math.abs(dx) > Math.abs(dy) && Math.abs(dx) > 50) {
+      if (dx > 0) goTo(current + 1);
+      else goTo(current - 1);
+    }
+  });
+
+  // Init
+  goTo(0);
+})();
+</script>
+</body>
+</html>
